@@ -7,7 +7,7 @@ use keyscribe::{
 };
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Mode {
     #[default]
     Text,
@@ -65,12 +65,12 @@ impl AutomationUi {
                     .add(egui::DragValue::new(&mut self.motion.radius_y).range(5..=2000))
                     .changed();
             });
-            changed |= ui
-                .checkbox(
-                    &mut self.motion.until_stopped,
-                    "Работать до ручной остановки",
-                )
-                .changed();
+            changed |= appearance::check(
+                ui,
+                &mut self.motion.until_stopped,
+                "Работать до ручной остановки",
+            )
+            .changed();
             ui.add_enabled_ui(!self.motion.until_stopped, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Длительность, с:");
@@ -91,8 +91,6 @@ impl AutomationUi {
             });
             ui.add_space(8.0);
             ui.small(notice);
-            ui.add_space(12.0);
-            show_motion_area(ui, self.motion.radius_x, self.motion.radius_y);
         });
         changed
     }
@@ -130,8 +128,7 @@ impl AutomationUi {
                     ui.horizontal_wrapped(|ui| {
                         ui.label(
                             egui::RichText::new(format!("Шаг {}", index + 1))
-                                .strong()
-                                .color(appearance::palette(ui).accent),
+                                .font(appearance::bold(15.0)),
                         );
                         let mut kind = match step {
                             Step::Press(_) => Kind::Press,
@@ -194,10 +191,10 @@ impl AutomationUi {
                         Step::Press(shortcut) => {
                             let before = *shortcut;
                             ui.horizontal_wrapped(|ui| {
-                                ui.checkbox(&mut shortcut.control, "Ctrl");
-                                ui.checkbox(&mut shortcut.alt, "Alt");
-                                ui.checkbox(&mut shortcut.shift, "Shift");
-                                ui.checkbox(&mut shortcut.meta, "Win");
+                                appearance::check(ui, &mut shortcut.control, "Ctrl");
+                                appearance::check(ui, &mut shortcut.alt, "Alt");
+                                appearance::check(ui, &mut shortcut.shift, "Shift");
+                                appearance::check(ui, &mut shortcut.meta, "Win");
                                 egui::ComboBox::from_id_salt("key")
                                     .selected_text(shortcut.trigger.map_or_else(
                                         || "Выбери клавишу".into(),
@@ -278,9 +275,10 @@ impl AutomationUi {
                                         (MouseButton::Middle, "Средняя"),
                                     ] {
                                         changed |=
-                                            ui.selectable_value(button, value, label).changed();
+                                            appearance::choice(ui, button, value, label).changed();
                                     }
-                                    changed |= ui.checkbox(double, "Двойной клик").changed();
+                                    changed |=
+                                        appearance::check(ui, double, "Двойной клик").changed();
                                 });
                             }
                         }
@@ -308,7 +306,7 @@ impl AutomationUi {
         if ui
             .add_enabled(
                 self.cycle.steps.len() < 200,
-                egui::Button::new("Добавить шаг"),
+                egui::Button::new("Добавить шаг").fill(appearance::palette(ui).surface),
             )
             .clicked()
         {
@@ -356,40 +354,4 @@ impl AutomationUi {
             _ => Err("Шаг для координат уже изменён.".into()),
         }
     }
-}
-
-fn show_motion_area(ui: &mut egui::Ui, radius_x: i32, radius_y: i32) {
-    let p = appearance::palette(ui);
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), 150.0),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter();
-    painter.rect_filled(rect, 10, p.background);
-    let scale = ((rect.width() - 70.0) / (radius_x * 2) as f32).min(90.0 / (radius_y * 2) as f32);
-    let size = egui::vec2((radius_x * 2) as f32 * scale, (radius_y * 2) as f32 * scale);
-    let center = rect.center() - egui::vec2(0.0, 10.0);
-    let area = egui::Rect::from_center_size(center, size);
-    painter.rect_filled(area, 6, p.accent_soft);
-    painter.rect_stroke(
-        area,
-        6,
-        egui::Stroke::new(1.0, p.accent),
-        egui::StrokeKind::Inside,
-    );
-    painter.line_segment(
-        [center - egui::vec2(6.0, 0.0), center + egui::vec2(6.0, 0.0)],
-        egui::Stroke::new(1.5, p.accent),
-    );
-    painter.line_segment(
-        [center - egui::vec2(0.0, 6.0), center + egui::vec2(0.0, 6.0)],
-        egui::Stroke::new(1.5, p.accent),
-    );
-    painter.text(
-        egui::pos2(rect.center().x, rect.bottom() - 18.0),
-        egui::Align2::CENTER_CENTER,
-        format!("Область {} × {} px · схема", radius_x * 2, radius_y * 2),
-        egui::FontId::proportional(12.0),
-        p.muted,
-    );
 }

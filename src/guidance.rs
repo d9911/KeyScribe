@@ -22,7 +22,7 @@ impl Field {
             Self::Text => "Вставь текст, который нужно набрать в целевом окне.",
             Self::Confirmation => "Проверь настройки и отметь этот пункт. Затем нажми кнопку запуска ещё раз.",
             Self::Hotkey => if cfg!(target_os = "linux") { "Освободи Ctrl+Shift+F12 и Ctrl+Shift+Pause, затем перезапусти Keyscribe." } else { "Для запуска нужна быстрая остановка. Освободи Ctrl+Alt+F12 и перезапусти Keyscribe." },
-            Self::Permissions => "Сначала разреши управление в настройках macOS. Если галочка уже включена, используй восстановление ниже.",
+            Self::Permissions => "Сначала разреши управление в настройках macOS. Если доступ уже включён, используй восстановление ниже.",
         }
     }
 }
@@ -138,7 +138,7 @@ impl App {
             let pulse = pulse_strength(elapsed);
             ui.painter().rect_stroke(
                 response.response.rect,
-                10,
+                16,
                 Stroke::new(
                     1.5 + pulse * 1.5,
                     ui.visuals()

@@ -12,16 +12,39 @@ impl App {
                 egui::Frame::popup(&ctx.style())
                     .fill(p.surface)
                     .inner_margin(24)
-                    .corner_radius(16),
+                    .corner_radius(24),
             )
             .show(ctx, |ui| {
                 ui.set_width(510.0_f32.min(ctx.content_rect().width() - 80.0));
                 ui.heading("Разреши управление клавиатурой и мышью");
-                ui.label("Keyscribe нужен доступ macOS «Универсальный доступ» (Accessibility), чтобы отправлять клавиши и движения мыши в выбранное окно.");
+                let new_settings = permissions::uses_protection_override();
+                // Everything between the title and the button scrolls, so the button stays visible.
+                egui::ScrollArea::vertical()
+                    .max_height((ctx.content_rect().height() - 290.0).max(180.0))
+                    .show(ui, |ui| {
+                if new_settings {
+                    ui.label("Keyscribe отправляет клавиши и движения мыши в то окно, которое ты выберешь. Для этого macOS требует полный доступ.");
+                    if self.permissions.access.chosen_apps_only {
+                        ui.label(RichText::new("Сейчас включён вариант Choose Apps. С ним macOS молча отбрасывает нажатия Keyscribe, даже если добавить нужные приложения.").strong().color(ui.visuals().error_fg_color));
+                    }
+                    for (number, step) in [
+                        "Нажми «Открыть настройки». Нужен раздел System & App Protection Override.",
+                        "Если Keyscribe уже есть в списке, выдели его и нажми «−».",
+                        "Нажми «+», выбери Keyscribe в Applications, затем серую кнопку Override System Protections, а не Choose Apps.",
+                        "Нажми OK у каждого пункта до конца списка, затем Allow и введи пароль Mac.",
+                    ].into_iter().enumerate() {
+                        ui.horizontal_top(|ui| {
+                            ui.add_sized([18.0, 20.0], egui::Label::new(RichText::new(format!("{}.", number + 1)).font(crate::appearance::bold(15.0))));
+                            ui.vertical(|ui| ui.label(step));
+                        });
+                    }
+                } else {
+                    ui.label("Keyscribe нужен доступ macOS «Универсальный доступ» (Accessibility), чтобы отправлять клавиши и движения мыши в выбранное окно.");
+                }
                 ui.add_space(8.0);
                 self.guided_field(ui, Field::Permissions, |app, ui| {
                     for (label, allowed) in [
-                        ("Универсальный доступ", app.permissions.access.accessibility),
+                        (if new_settings { "Полный доступ" } else { "Универсальный доступ" }, app.permissions.access.accessibility),
                         ("Подключение клавиатуры и мыши", app.permissions.access.backend_ready),
                     ] {
                         ui.horizontal_wrapped(|ui| {
@@ -35,11 +58,9 @@ impl App {
                     }
                 });
                 ui.add_space(8.0);
-                egui::ScrollArea::vertical()
-                    .max_height((ctx.content_rect().height() - 340.0).max(180.0))
-                    .show(ui, |ui| {
+ui.scope(|ui| {
                         ui.horizontal_wrapped(|ui| {
-                            if ui.add_enabled(!self.permissions.access.accessibility, egui::Button::new("Запросить доступ")).clicked() {
+                            if !new_settings && ui.add_enabled(!self.permissions.access.accessibility, egui::Button::new("Запросить доступ")).clicked() {
                                 self.permissions.request();
                             }
                             if ui.button("Открыть настройки").clicked() {
@@ -63,7 +84,7 @@ impl App {
                         }
                         ui.add_space(8.0);
                         egui::CollapsingHeader::new("Уже включено, но после пересборки не работает?")
-                            .default_open(true)
+                            .default_open(!new_settings)
                             .show(ui, |ui| {
                                 ui.label("После перемещения или пересборки macOS может хранить разрешение для старого пути или подписи. Включённая галочка тогда не подтверждает доступ текущей копии.");
                                 if ui.button("Сбросить старое разрешение…").clicked() {
@@ -96,10 +117,11 @@ impl App {
                             }
                         }
                     });
+                    });
                 ui.add_space(10.0);
                 ui.separator();
                 ui.label(RichText::new("До подтверждения доступа запуск всех режимов заблокирован. Статус проверяется автоматически; выполнение само не начинается.").small().color(p.muted));
-                if ui.add(egui::Button::new("Продолжить").min_size(egui::vec2(150.0, 36.0))).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Продолжить").font(crate::appearance::bold(15.0)).color(p.on_lime)).fill(p.lime).corner_radius(22).min_size(egui::vec2(160.0, 44.0))).clicked() {
                     if self.permissions.confirm() {
                         self.ready = false;
                         self.guidance.point_to(self.next_required_field());

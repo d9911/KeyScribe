@@ -4,6 +4,8 @@ use std::time::{Duration, Instant};
 pub(crate) struct Access {
     pub(crate) accessibility: bool,
     pub(crate) backend_ready: bool,
+    /// macOS 27.3 "Choose Apps": the system calls the app trusted but drops its key presses.
+    pub(crate) chosen_apps_only: bool,
 }
 
 impl Access {
@@ -108,6 +110,11 @@ pub(crate) fn current_access() -> Access {
     platform::check()
 }
 
+/// macOS 27.3 and newer: access is granted in "System & App Protection Override" without a prompt.
+pub(crate) fn uses_protection_override() -> bool {
+    platform::uses_protection_override()
+}
+
 pub(crate) fn application_path() -> Option<std::path::PathBuf> {
     let executable = std::env::current_exe().ok()?;
     Some(
@@ -162,6 +169,41 @@ mod platform {
         fn LSRegisterURL(url: CFURLRef, update: u8) -> i32;
     }
 
+    unsafe extern "C" {
+        fn dlsym(
+            handle: *mut std::ffi::c_void,
+            name: *const std::ffi::c_char,
+        ) -> *mut std::ffi::c_void;
+    }
+
+    /// Read a string constant that exists only in newer systems.
+    fn system_constant(name: &std::ffi::CStr) -> Option<CFString> {
+        const RTLD_DEFAULT: isize = -2;
+        // SAFETY: the name is NUL-terminated. The symbol is a global CFStringRef owned by
+        // the system, so it is retained instead of being taken over.
+        unsafe {
+            let address = dlsym(RTLD_DEFAULT as *mut _, name.as_ptr()).cast::<CFStringRef>();
+            (!address.is_null() && !(*address).is_null())
+                .then(|| CFString::wrap_under_get_rule(*address))
+        }
+    }
+
+    pub(super) fn uses_protection_override() -> bool {
+        system_constant(c"kAXTrustedCheckOptionTargetBundleIdentifier").is_some()
+    }
+
+    /// Since macOS 27.3 the plain check is also true for access to a few chosen apps.
+    fn trusted_for_all_apps() -> bool {
+        let (Some(key), Some(all)) = (
+            system_constant(c"kAXTrustedCheckOptionTargetBundleIdentifier"),
+            system_constant(c"kAXTrustedCheckTargetAllApplications"),
+        ) else {
+            return unsafe { AXIsProcessTrusted() };
+        };
+        let options = CFDictionary::from_CFType_pairs(&[(key, all)]);
+        unsafe { AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef()) }
+    }
+
     fn register_current_application() -> Result<String, String> {
         let path = super::application_path().ok_or("Не удалось определить путь приложения.")?;
         if path.extension().is_none_or(|extension| extension != "app") {
@@ -194,7 +236,7 @@ mod platform {
     pub(super) fn check() -> Access {
         // Match Enigo's own Accessibility check. Creating an empty input connection
         // does not post events; dropping it has no held keys or buttons to release.
-        let accessibility = unsafe { AXIsProcessTrusted() };
+        let accessibility = trusted_for_all_apps();
         let backend_ready = accessibility
             && enigo::Enigo::new(&enigo::Settings {
                 open_prompt_to_get_permissions: false,
@@ -204,6 +246,7 @@ mod platform {
         Access {
             accessibility,
             backend_ready,
+            chosen_apps_only: !accessibility && unsafe { AXIsProcessTrusted() },
         }
     }
 
@@ -235,6 +278,12 @@ mod platform {
                 output.status,
                 String::from_utf8_lossy(&output.stderr).trim()
             ));
+        }
+        if uses_protection_override() {
+            // Access to chosen apps is stored separately since macOS 27.3.
+            let _ = std::process::Command::new("/usr/bin/tccutil")
+                .args(["reset", "AccessibilityPerTarget", &bundle_id])
+                .output();
         }
         prompt();
         open_settings().map_err(|error| format!("Разрешение Keyscribe сброшено. {error}"))
@@ -281,7 +330,12 @@ mod platform {
                     true
                 }
             },
+            chosen_apps_only: false,
         }
+    }
+
+    pub(super) fn uses_protection_override() -> bool {
+        false
     }
 
     pub(super) fn request() -> Result<(), String> {
@@ -308,10 +362,12 @@ mod tests {
     const GRANTED: Access = Access {
         accessibility: true,
         backend_ready: true,
+        chosen_apps_only: false,
     };
     const DENIED: Access = Access {
         accessibility: false,
         backend_ready: false,
+        chosen_apps_only: false,
     };
 
     #[test]
@@ -340,11 +396,15 @@ mod tests {
             DENIED,
             Access {
                 accessibility: true,
-                backend_ready: false,
+                ..DENIED
             },
             Access {
-                accessibility: false,
+                chosen_apps_only: true,
+                ..DENIED
+            },
+            Access {
                 backend_ready: true,
+                ..DENIED
             },
         ] {
             let gate = Permissions::from_access(access);
