@@ -12,9 +12,9 @@
 
 | Файл | Система | Где собирается |
 | --- | --- | --- |
-| `Keyscribe-0.2.0-macos-universal.dmg` | macOS, Apple silicon и Intel | на самом Mac |
-| `Keyscribe-0.2.0-windows-x86_64-setup.exe` | Windows x64 | в контейнере, MinGW и NSIS |
-| `keyscribe_0.2.0_arm64.deb`, `keyscribe_0.2.0_amd64.deb` | Ubuntu 24.04 | в контейнерах `linux/arm64` и `linux/amd64` |
+| `Keyscribe-0.2.1-macos-universal.dmg` | macOS, Apple silicon и Intel | на самом Mac |
+| `Keyscribe-0.2.1-windows-x86_64-setup.exe` | Windows x64 | в контейнере, MinGW и NSIS |
+| `keyscribe_0.2.1_arm64.deb`, `keyscribe_0.2.1_amd64.deb` | Ubuntu 24.04 | в контейнерах `linux/arm64` и `linux/amd64` |
 | `SHA256SUMS.txt` | контрольные суммы | |
 
 Для контейнеров нужен Docker, на Mac подходит OrbStack: если он закрыт, скрипт откроет его сам.
@@ -29,7 +29,7 @@
 ## Чтобы доступ macOS не слетал
 
 macOS привязывает разрешение нажимать клавиши к подписи. Без сертификата подпись у каждой сборки
-новая, и доступ приходится давать заново. Один раз выполни:
+новая, и доступ приходится давать заново. `build.command` сам предложит создать её. Можно и отдельно:
 
     ./build.command sign
 
@@ -67,21 +67,23 @@ macOS привязывает разрешение нажимать клавиш�
 
 | Файл | Когда работает | Что делает |
 | --- | --- | --- |
-| `check.yml` | Пуш в `main`, pull request | Форматирование, Clippy и тесты на Ubuntu, macOS и Windows, ссылки в документации |
-| `release.yml` | Тег вида `v0.2.0` или ручной запуск | Собирает четыре установщика; по тегу готовит черновик выпуска с `SHA256SUMS.txt` |
-| `update-year.yml` | 1 января, пуш в `main`, ручной запуск | Обновляет годы проекта в README |
+| `check.yml` | Пуш в `master`, pull request | Форматирование, Clippy и тесты на Ubuntu, macOS и Windows, ссылки в документации |
+| `release.yml` | Новая версия в `Cargo.toml` на `master`, тег вида `v0.2.1` или ручной запуск | Собирает установщики, проверяет их и сразу публикует выпуск с `SHA256SUMS.txt`; ручной запуск только собирает |
+| `update-year.yml` | 1 января, пуш в `master`, ручной запуск | Обновляет годы проекта в README |
 
 Чтобы выпустить версию:
 
 1. Измени `version` в `Cargo.toml` и выполни `cargo build`, чтобы обновился `Cargo.lock`.
-2. Отправь изменения в `main` и дождись зелёной проверки.
-3. Поставь тег с той же версией и отправь его: `git tag v0.2.0`, `git push origin v0.2.0`.
-4. Когда сборка закончится, открой Releases, проверь черновик и нажми Publish release.
+2. Сделай коммит и отправь его в `master`.
 
-Кнопка «Обновления» в приложении видит только опубликованный выпуск: черновик она не покажет.
+Дальше всё делает GitHub: собирает файлы, проверяет их, ставит тег и публикует выпуск. Ход виден
+на вкладке Actions. Уже выпущенную версию он второй раз не собирает. Если сборка упала, исправь
+причину и отправь следующий коммит: пока выпуска нет, сборка начнётся снова.
+
+Кнопка «Обновления» в приложении видит только опубликованный выпуск, черновик или предварительный она не покажет.
 Ей нужны установщик своей системы и `SHA256SUMS.txt`.
 
-Тег, который не совпадает с версией в `Cargo.toml`, останавливает сборку. Для пробы без тега
+Тег, который не совпадает с версией в `Cargo.toml`, останавливает сборку. Для пробы без выпуска
 запусти Release вручную на вкладке Actions: файлы появятся на странице этого запуска.
 
 ## macOS
@@ -95,7 +97,7 @@ make local
 Результаты, одни файлы для Apple silicon и Intel:
 
 - `dist/Keyscribe.app`;
-- `dist/Keyscribe-0.2.0-macos-universal.dmg`;
+- `dist/Keyscribe-0.2.1-macos-universal.dmg`;
 - `dist/Keyscribe-macos-universal.zip`.
 
 Перетащите приложение в Applications в окне DMG и запускайте установленную копию
@@ -122,7 +124,7 @@ Rust MSVC target, Python 3.11+ и NSIS 3. Нужен `dumpbin.exe` либо `obj
 ```
 
 Результаты: `dist/windows-x64/Keyscribe.exe`, `dist/Keyscribe-windows-x64.zip`
-и `dist/Keyscribe-0.2.0-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
+и `dist/Keyscribe-0.2.1-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
 отсутствие необходимой библиотеки останавливает создание установщика.
 
 Установка для текущего пользователя, ярлык меню и необязательный ярлык рабочего стола;
@@ -140,10 +142,10 @@ sudo apt-get install build-essential pkg-config python3 python3-venv dpkg-dev bi
 make setup
 make doctor
 make build
-sudo apt install ./dist/keyscribe_0.2.0_arm64.deb
+sudo apt install ./dist/keyscribe_0.2.1_arm64.deb
 ```
 
-Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.2.0_amd64.deb`.
+Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.2.1_amd64.deb`.
 Приложение появляется в меню; `/usr/bin/keyscribe` запускает `/opt/keyscribe/keyscribe`.
 Runtime-зависимости из ELF вычисляются `dpkg-shlibdeps`; необходимые библиотеки GUI
 указаны дополнительно для динамически загружаемых X11/OpenGL-компонентов.

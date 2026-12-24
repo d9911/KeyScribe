@@ -391,6 +391,42 @@ def signing_identity() -> str:
     return LOCAL_SIGNER if f'"{LOCAL_SIGNER}"' in known else "-"
 
 
+def sign_app(app: Path, identity: str) -> None:
+    """Sign the bundle; a refused local certificate must not leave the build without a DMG.
+
+    macOS asks whether codesign may use the new key. After Deny or a missed dialog codesign
+    fails with errSecInternalComponent, so the same permission is requested in the terminal.
+    """
+
+    def sign(chosen: str) -> None:
+        quietly("codesign", "--force", "--deep", "--sign", chosen, app)
+
+    if identity != LOCAL_SIGNER:
+        sign(identity)
+        return
+    print("If macOS asks about the key, enter the Mac password and choose Always Allow.", flush=True)
+    try:
+        sign(identity)
+        return
+    except subprocess.CalledProcessError as error:
+        print(f"macOS did not let codesign use the key: {(error.stderr or '').strip()}")
+    if sys.stdin.isatty():
+        print("Allow it here: type the Mac login password, it stays invisible.", flush=True)
+        keychain = Path.home() / "Library/Keychains/login.keychain-db"
+        try:
+            run(
+                *("security", "set-key-partition-list", "-s", "-l", LOCAL_SIGNER),
+                *("-S", "apple-tool:,apple:,codesign:", keychain),
+                stdout=subprocess.DEVNULL,
+            )
+            sign(identity)
+            return
+        except subprocess.CalledProcessError:
+            print("The key is still closed.")
+    print("Signed for this build only: macOS will ask for access again after an update.")
+    sign("-")
+
+
 def create_signer() -> None:
     """Create a certificate in the login keychain, so macOS recognises every next build.
 
@@ -518,7 +554,7 @@ def mac_package(
             "Signed for this build only: macOS will ask for access again after an update."
         )
         print("To keep the access between builds run once: ./build.command sign")
-    quietly("codesign", "--force", "--deep", "--sign", identity, app)
+    sign_app(app, identity)
     quietly("codesign", "--verify", "--deep", "--strict", app)
     background = dmg_background(stage)
     dmg = stage / f"{NAME}-{VERSION}-macos-{label}.dmg"

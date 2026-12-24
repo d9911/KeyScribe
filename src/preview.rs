@@ -21,6 +21,8 @@ pub enum Beat {
         character: char,
         stroke: Stroke,
     },
+    /// An accent key before the letter.
+    Part(Stroke),
     Switch(Layout),
     Step(usize),
 }
@@ -69,6 +71,7 @@ impl Timeline {
                         tempo.hold_ms + tempo.interval_ms,
                     )
                 }
+                Action::Part(stroke) => (Beat::Part(*stroke), tempo.hold_ms + tempo.interval_ms),
                 Action::SwitchLayout(layout) => {
                     timeline.switches += 1;
                     (
@@ -83,14 +86,23 @@ impl Timeline {
         timeline
     }
 
-    /// One repetition; `cycle_duration_ms` counts all of them.
-    pub fn cycle(cycle: &Cycle, tempo: Tempo) -> Self {
+    /// One repetition, slow enough to see every step; the estimate uses `cycle_duration_ms`.
+    pub fn cycle(steps: &[Step]) -> Self {
         let mut timeline = Self::default();
-        for (index, step) in cycle.steps.iter().enumerate() {
+        for (index, step) in steps.iter().enumerate() {
             timeline.beats.push((timeline.total_ms, Beat::Step(index)));
-            timeline.total_ms += step_duration_ms(step, tempo);
+            timeline.total_ms += step_show_ms(step);
         }
         timeline
+    }
+}
+
+pub fn step_show_ms(step: &Step) -> u64 {
+    match step {
+        Step::Wait(ms) => (*ms).clamp(700, 1500),
+        Step::Press(_) => 1100,
+        Step::Click { .. } => 1400,
+        Step::Move { .. } => 1000,
     }
 }
 
@@ -156,7 +168,7 @@ mod tests {
     #[test]
     fn text_timeline_counts_keys_switches_and_line_breaks() {
         let text = "aЯ\r\nb";
-        let plan = prepare_plan(text, Layout::Us, true).expect("plan");
+        let plan = prepare_plan(text, Layout::Us, Some(Layout::Russian)).expect("plan");
         let timeline = Timeline::text(text, &plan, Shortcut::WIN_SPACE, TEMPO);
         assert_eq!(timeline.characters, ['a', 'Я', '\n', 'b']);
         assert_eq!(timeline.switches, 2);
@@ -184,7 +196,7 @@ mod tests {
             between_ms: 1000,
         };
         assert_eq!(cycle_duration_ms(&cycle, TEMPO), 3 * 600 + 2 * 1000);
-        assert_eq!(Timeline::cycle(&cycle, TEMPO).total_ms, 600);
+        assert_eq!(Timeline::cycle(&cycle.steps).total_ms, 700 + 1000);
     }
 
     #[test]

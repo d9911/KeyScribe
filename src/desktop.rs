@@ -136,6 +136,11 @@ impl Session {
                     }
                     let hold = || wait(Duration::from_millis(timing.hold_ms), &worker_cancel, Some(&focused));
                     let (completed, pause) = match action {
+                        Action::Part(stroke) => {
+                            let completed = emit(&mut keyboard, stroke, hold)
+                                .map_err(|error| format!("Ошибка ввода после {sent} нажатий: {error}. Повтор автоматически не выполняется."))?;
+                            (completed, timing.interval_ms)
+                        }
                         Action::Key(stroke) => {
                             let completed = emit(&mut keyboard, stroke, hold)
                                 .map_err(|error| format!("Ошибка ввода после {sent} нажатий: {error}. Повтор автоматически не выполняется."))?;
@@ -233,6 +238,12 @@ impl KeyboardSink for NativeKeyboard {
                 Direction::Release
             },
         )
+    }
+
+    /// X11 has a separate key for the third level instead of Ctrl+Alt.
+    #[cfg(target_os = "linux")]
+    fn altgr(&mut self, pressed: bool) -> Result<(), Self::Error> {
+        self.key(Stroke::new(0xe038, 0, false), pressed)
     }
 
     fn key(&mut self, stroke: Stroke, pressed: bool) -> Result<(), Self::Error> {

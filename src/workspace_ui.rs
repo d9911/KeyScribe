@@ -132,6 +132,10 @@ impl App {
                     self.show_text_settings(ui);
                 }
             } else {
+                if self.automation.show(ui) {
+                    self.ready = false;
+                }
+                ui.add_space(14.0);
                 if self.automation.mode == Mode::Cycle {
                     appearance::card(ui).show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -140,10 +144,6 @@ impl App {
                     });
                     ui.add_space(14.0);
                 }
-                if self.automation.show(ui) {
-                    self.ready = false;
-                }
-                ui.add_space(14.0);
                 appearance::card(ui).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     self.show_timing(ui);
@@ -159,7 +159,7 @@ impl App {
         let p = appearance::palette(ui);
         let hint = concat!(
             "Вставь текст сюда…\n\n",
-            "English, русский, цифры и символы.\n",
+            "Буквы двух выбранных языков, цифры и символы.\n",
             "Переносы строк и пробелы сохранятся."
         );
         let notice = concat!(
@@ -242,7 +242,7 @@ impl App {
     fn show_layout_settings(&mut self, ui: &mut egui::Ui) {
         self.show_input_context(ui);
         ui.add_space(6.0);
-        if appearance::check(ui, &mut self.auto_switch, "Переключать US / RU по тексту").changed()
+        if appearance::check(ui, &mut self.auto_switch, "Переключать язык по тексту").changed()
         {
             self.ready = false;
         }
@@ -280,18 +280,42 @@ impl App {
             }
         });
         ui.add_space(6.0);
+        ui.label("Два языка целевого окна");
+        for place in 0..2 {
+            let current = self.typing_setup.layouts[place];
+            let mut chosen = current;
+            egui::ComboBox::from_id_salt(("layout", place))
+                .width(ui.available_width().min(306.0))
+                .height(320.0)
+                .selected_text(current.name())
+                .show_ui(ui, |ui| {
+                    for layout in Layout::ALL {
+                        ui.selectable_value(&mut chosen, layout, layout.name());
+                    }
+                });
+            if chosen != current {
+                self.typing_setup.choose_layout(place, chosen);
+                appearance::load_script(ui.ctx(), chosen);
+                self.ready = false;
+            }
+            if !chosen.note().is_empty() {
+                ui.small(chosen.note());
+            }
+            let font = egui::FontId::proportional(15.0);
+            if !ui.fonts_mut(|fonts| fonts.has_glyphs(&font, chosen.sample())) {
+                ui.small("В этой системе нет шрифта с такими буквами. Здесь будут квадраты, но набор это не меняет.");
+            }
+        }
+        ui.add_space(6.0);
         self.guided_field(ui, Field::Language, |app, ui| {
-            ui.label("Текущий язык в целевом окне / Citrix");
+            ui.label("Какой из них включён там сейчас");
             ui.horizontal_wrapped(|ui| {
-                for (layout, label) in [
-                    (Layout::Us, "English US"),
-                    (Layout::Russian, "Русская ЙЦУКЕН"),
-                ] {
+                for layout in app.typing_setup.layouts {
                     if appearance::choice(
                         ui,
                         &mut app.typing_setup.initial_layout,
                         Some(layout),
-                        label,
+                        layout.name(),
                     )
                     .changed()
                     {
@@ -300,10 +324,10 @@ impl App {
                 }
             });
             if app.typing_setup.initial_layout.is_none() {
-                ui.small("Язык не выбран. Проверь его в целевом окне и укажи здесь.");
+                ui.small("Посмотри на значок языка в целевом окне и отметь его здесь.");
             }
         });
-        ui.small("Раскладки целевого окна: English US и Windows ЙЦУКЕН. Профиль задаёт сочетание, но не меняет настройки системы.");
+        ui.small("В целевом окне нужны раскладки Windows с такими же названиями. Keyscribe их не устанавливает.");
     }
 
     fn show_switch_settings(&mut self, ui: &mut egui::Ui) {
@@ -410,7 +434,7 @@ impl App {
         self.guided_field(ui, Field::Confirmation, |app, ui| {
             ui.add_enabled_ui(!running && context_error.is_none() && app.permissions.can_start(), |ui| {
                 appearance::check(ui, &mut app.ready, match app.automation.mode {
-                    Mode::Text if app.auto_switch => "В Citrix только US и RU; начальная раскладка верна, переключение проверено, Caps Lock выключен",
+                    Mode::Text if app.auto_switch => "В Citrix включены только эти два языка; текущий отмечен верно, переключение проверено, Caps Lock выключен",
                     Mode::Text => "Раскладка в Citrix выбрана верно, Caps Lock выключен",
                     Mode::Mouse => "Область вокруг курсора будет внутри нужного окна",
                     Mode::Cycle => "Окружение, текущий язык, шаги, число повторов и координаты проверены",

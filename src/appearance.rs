@@ -5,6 +5,7 @@ use eframe::{
     },
     epaint::Shadow,
 };
+use keyscribe::keyboard::Layout;
 use std::sync::Arc;
 
 pub fn app_icon() -> egui::IconData {
@@ -202,7 +203,58 @@ pub fn install_fonts(ctx: &egui::Context) {
     fonts
         .families
         .insert(bold_family(), with_fallback("onest-semibold"));
+    // Vietnamese letters are missing in the monospace font.
+    if let Some(family) = fonts.families.get_mut(&FontFamily::Monospace) {
+        family.insert(1, "onest".into());
+    }
     ctx.set_fonts(fonts);
+}
+
+/// Thai and Korean letters come from a font of the system: a bundled one would be large.
+pub fn load_script(ctx: &egui::Context, layout: Layout) {
+    let paths: &[(&str, u32)] = match layout {
+        Layout::Thai => &[
+            ("/System/Library/Fonts/Supplemental/Thonburi.ttc", 0),
+            ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", 0),
+            ("C:\\Windows\\Fonts\\LeelawUI.ttf", 0),
+            ("C:\\Windows\\Fonts\\tahoma.ttf", 0),
+            ("/usr/share/fonts/truetype/noto/NotoSansThai-Regular.ttf", 0),
+            ("/usr/share/fonts/truetype/tlwg/Loma.ttf", 0),
+        ],
+        Layout::Korean => &[
+            ("/System/Library/Fonts/Supplemental/AppleGothic.ttf", 0),
+            ("/System/Library/Fonts/AppleSDGothicNeo.ttc", 0),
+            ("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", 0),
+            ("C:\\Windows\\Fonts\\malgun.ttf", 0),
+            ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 1),
+            ("/usr/share/fonts/truetype/nanum/NanumGothic.ttf", 0),
+        ],
+        _ => return,
+    };
+    let Some((data, index)) = paths
+        .iter()
+        .find_map(|(path, index)| Some((std::fs::read(path).ok()?, *index)))
+    else {
+        return;
+    };
+    let font = FontData {
+        index,
+        ..FontData::from_owned(data)
+    };
+    let families = [
+        FontFamily::Proportional,
+        bold_family(),
+        FontFamily::Monospace,
+    ]
+    .map(|family| egui::epaint::text::InsertFontFamily {
+        family,
+        priority: egui::epaint::text::FontPriority::Lowest,
+    });
+    ctx.add_font(egui::epaint::text::FontInsert::new(
+        layout.name(),
+        font,
+        families.into(),
+    ));
 }
 
 /// Height of the macOS title bar strip that the content has to leave free.

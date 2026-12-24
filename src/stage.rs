@@ -3,6 +3,7 @@
 use crate::{
     appearance::{self, bold, Palette},
     automation_ui::Mode,
+    screen::demo_steps,
     App,
 };
 use eframe::egui::{
@@ -20,7 +21,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const DEMO_TEXT: &str = "Hello! Привет! ";
 const FRAME: Duration = Duration::from_millis(42); // at most 24 frames per second
 const GLOW: f32 = 0.45;
 const FLOAT: f32 = 0.8;
@@ -30,97 +30,124 @@ const ROW_UNITS: f32 = 15.0;
 
 struct Key {
     code: u16,
-    us: &'static str,
-    ru: &'static str,
+    /// Name of a service key; letters come from the current layout.
+    name: &'static str,
     width: f32,
 }
 
-const fn key(code: u16, us: &'static str, ru: &'static str) -> Key {
-    wide(code, us, ru, 1.0)
+const fn key(code: u16) -> Key {
+    wide(code, "", 1.0)
 }
 
-const fn wide(code: u16, us: &'static str, ru: &'static str, width: f32) -> Key {
-    Key {
-        code,
-        us,
-        ru,
-        width,
-    }
+const fn wide(code: u16, name: &'static str, width: f32) -> Key {
+    Key { code, name, width }
 }
 
 // PC set-1 codes, the same as in keyboard.rs. Every row is 15 units wide.
 const KEYBOARD: [&[Key]; KEY_ROWS] = [
     &[
-        key(0x29, "`", "Ё"),
-        key(0x02, "1", "1"),
-        key(0x03, "2", "2"),
-        key(0x04, "3", "3"),
-        key(0x05, "4", "4"),
-        key(0x06, "5", "5"),
-        key(0x07, "6", "6"),
-        key(0x08, "7", "7"),
-        key(0x09, "8", "8"),
-        key(0x0a, "9", "9"),
-        key(0x0b, "0", "0"),
-        key(0x0c, "-", "-"),
-        key(0x0d, "=", "="),
-        wide(0x0e, "Back", "Back", 2.0),
+        key(0x29),
+        key(0x02),
+        key(0x03),
+        key(0x04),
+        key(0x05),
+        key(0x06),
+        key(0x07),
+        key(0x08),
+        key(0x09),
+        key(0x0a),
+        key(0x0b),
+        key(0x0c),
+        key(0x0d),
+        wide(0x0e, "Back", 2.0),
     ],
     &[
-        wide(0x0f, "Tab", "Tab", 1.5),
-        key(0x10, "Q", "Й"),
-        key(0x11, "W", "Ц"),
-        key(0x12, "E", "У"),
-        key(0x13, "R", "К"),
-        key(0x14, "T", "Е"),
-        key(0x15, "Y", "Н"),
-        key(0x16, "U", "Г"),
-        key(0x17, "I", "Ш"),
-        key(0x18, "O", "Щ"),
-        key(0x19, "P", "З"),
-        key(0x1a, "[", "Х"),
-        key(0x1b, "]", "Ъ"),
-        wide(0x2b, "\\", "\\", 1.5),
+        wide(0x0f, "Tab", 1.5),
+        key(0x10),
+        key(0x11),
+        key(0x12),
+        key(0x13),
+        key(0x14),
+        key(0x15),
+        key(0x16),
+        key(0x17),
+        key(0x18),
+        key(0x19),
+        key(0x1a),
+        key(0x1b),
+        wide(0x2b, "", 1.5),
     ],
     &[
-        wide(0x3a, "Caps", "Caps", 1.75),
-        key(0x1e, "A", "Ф"),
-        key(0x1f, "S", "Ы"),
-        key(0x20, "D", "В"),
-        key(0x21, "F", "А"),
-        key(0x22, "G", "П"),
-        key(0x23, "H", "Р"),
-        key(0x24, "J", "О"),
-        key(0x25, "K", "Л"),
-        key(0x26, "L", "Д"),
-        key(0x27, ";", "Ж"),
-        key(0x28, "'", "Э"),
-        wide(0x1c, "Enter", "Enter", 2.25),
+        wide(0x3a, "Caps", 1.75),
+        key(0x1e),
+        key(0x1f),
+        key(0x20),
+        key(0x21),
+        key(0x22),
+        key(0x23),
+        key(0x24),
+        key(0x25),
+        key(0x26),
+        key(0x27),
+        key(0x28),
+        wide(0x1c, "Enter", 2.25),
     ],
     &[
-        wide(0x2a, "Shift", "Shift", 2.25),
-        key(0x2c, "Z", "Я"),
-        key(0x2d, "X", "Ч"),
-        key(0x2e, "C", "С"),
-        key(0x2f, "V", "М"),
-        key(0x30, "B", "И"),
-        key(0x31, "N", "Т"),
-        key(0x32, "M", "Ь"),
-        key(0x33, ",", "Б"),
-        key(0x34, ".", "Ю"),
-        key(0x35, "/", "."),
-        wide(0x36, "Shift", "Shift", 2.75),
+        wide(0x2a, "Shift", 2.25),
+        key(0x2c),
+        key(0x2d),
+        key(0x2e),
+        key(0x2f),
+        key(0x30),
+        key(0x31),
+        key(0x32),
+        key(0x33),
+        key(0x34),
+        key(0x35),
+        wide(0x36, "Shift", 2.75),
     ],
     &[
-        wide(0x1d, "Ctrl", "Ctrl", 1.5),
-        wide(0xe05b, "Win", "Win", 1.25),
-        wide(0x38, "Alt", "Alt", 1.25),
-        wide(0x39, "", "", 7.0),
-        wide(0xe038, "Alt", "Alt", 1.25),
-        wide(0xe05c, "Win", "Win", 1.25),
-        wide(0xe01d, "Ctrl", "Ctrl", 1.5),
+        wide(0x1d, "Ctrl", 1.5),
+        wide(0xe05b, "Win", 1.25),
+        wide(0x38, "Alt", 1.25),
+        wide(0x39, "", 7.0),
+        wide(0xe038, "Alt", 1.25),
+        wide(0xe05c, "Win", 1.25),
+        wide(0xe01d, "Ctrl", 1.5),
     ],
 ];
+
+/// European keyboards have one more key left of Z, Brazilian ones also right of the slash.
+fn keyboard_row(row: usize, layout: Layout) -> Vec<Key> {
+    let mut keys = Vec::new();
+    for &Key { code, name, width } in KEYBOARD[row] {
+        match code {
+            0x2a if layout.has_key(0x56) => keys.extend([wide(code, name, 1.25), key(0x56)]),
+            0x36 if layout.has_key(0x73) => keys.extend([key(0x73), wide(code, name, 1.75)]),
+            _ => keys.push(wide(code, name, width)),
+        }
+    }
+    keys
+}
+
+fn legend(key: &Key, layout: Layout) -> String {
+    let Some(letter) = layout.legend(key.code).filter(|_| key.name.is_empty()) else {
+        return key.name.to_owned();
+    };
+    if layout == Layout::Turkish && letter == 'i' {
+        return "İ".into();
+    }
+    if letter == '₫' {
+        return "đ".into(); // The bundled fonts have no sign of the dong.
+    }
+    let upper: String = letter.to_uppercase().collect();
+    // ß has no single capital letter on a key.
+    if upper.chars().count() == 1 {
+        upper
+    } else {
+        letter.to_string()
+    }
+}
 
 struct Flash {
     codes: Vec<u16>,
@@ -139,6 +166,10 @@ struct Trail {
 pub(crate) struct Stage {
     playing: bool,
     signature: u64,
+    /// Steps of the cycle on the small screen: the user's own or an example.
+    steps: Vec<Step>,
+    demo: bool,
+    step_started: Instant,
     timeline: Timeline,
     error: Option<String>,
     started: Instant,
@@ -156,6 +187,9 @@ impl Default for Stage {
         Self {
             playing: true,
             signature: 0,
+            steps: Vec::new(),
+            demo: false,
+            step_started: Instant::now(),
             timeline: Timeline::default(),
             error: None,
             started: Instant::now(),
@@ -186,6 +220,19 @@ impl Stage {
         });
     }
 
+    pub(crate) fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
+    /// Current step of the cycle.
+    pub(crate) fn step(&self) -> Option<usize> {
+        self.position
+    }
+
+    pub(crate) fn step_age(&self) -> f32 {
+        self.step_started.elapsed().as_secs_f32()
+    }
+
     pub(crate) fn count_down(&mut self, seconds: u64) {
         if self.countdown != Some(seconds) {
             self.countdown = Some(seconds);
@@ -202,7 +249,7 @@ impl Stage {
         }
     }
 
-    fn play_beat(&mut self, beat: &Beat, switch_codes: &[u16], steps: &[Step]) {
+    fn play_beat(&mut self, beat: &Beat, switch_codes: &[u16]) {
         match beat {
             Beat::Type {
                 index,
@@ -214,7 +261,20 @@ impl Stage {
                 if stroke.shift {
                     codes.push(0x2a);
                 }
+                if stroke.altgr {
+                    codes.push(0xe038);
+                }
                 self.flash(codes, (!character.is_whitespace()).then_some(*character));
+            }
+            Beat::Part(stroke) => {
+                let mut codes = vec![stroke.windows];
+                if stroke.shift {
+                    codes.push(0x2a);
+                }
+                if stroke.altgr {
+                    codes.push(0xe038);
+                }
+                self.flash(codes, None);
             }
             Beat::Switch(layout) => {
                 self.layout = *layout;
@@ -222,7 +282,8 @@ impl Stage {
             }
             Beat::Step(index) => {
                 self.position = Some(*index);
-                if let Some(Step::Press(shortcut)) = steps.get(*index) {
+                self.step_started = Instant::now();
+                if let Some(Step::Press(shortcut)) = self.steps.get(*index) {
                     self.flash(shortcut_codes(*shortcut), None);
                 }
             }
@@ -239,19 +300,28 @@ impl App {
         }
     }
 
-    fn refresh_timeline(&mut self) {
+    fn refresh_timeline(&mut self, running: bool) {
         let tempo = self.tempo();
-        let initial = self.typing_setup.initial_layout;
+        let setup = &self.typing_setup;
+        // An unknown language is not an error yet, so the preview starts from the first one.
+        let initial = setup.initial_layout.unwrap_or(setup.layouts[0]);
+        let steps = &self.automation.cycle.steps;
+        // A list of waits shows nothing, so an example plays until there is a visible step.
+        let demo = match self.automation.mode {
+            Mode::Text => self.text.is_empty(),
+            Mode::Mouse => false,
+            Mode::Cycle => !running && steps.iter().all(|step| matches!(step, Step::Wait(_))),
+        };
         let mut hasher = DefaultHasher::new();
         self.automation.mode.hash(&mut hasher);
         (tempo.hold_ms, tempo.interval_ms, tempo.switch_delay_ms).hash(&mut hasher);
         match self.automation.mode {
             Mode::Text => {
                 self.text.hash(&mut hasher);
-                (initial == Some(Layout::Russian), self.auto_switch).hash(&mut hasher);
+                (setup.initial_layout, setup.layouts, self.auto_switch).hash(&mut hasher);
                 shortcut_codes(self.typing_setup.shortcut).hash(&mut hasher);
             }
-            Mode::Cycle => format!("{:?}", self.automation.cycle.steps).hash(&mut hasher),
+            Mode::Cycle => (demo, format!("{steps:?}")).hash(&mut hasher),
             Mode::Mouse => (
                 self.automation.motion.radius_x,
                 self.automation.motion.radius_y,
@@ -263,37 +333,35 @@ impl App {
             return;
         }
         self.stage.signature = signature;
+        self.stage.demo = demo;
         self.stage.error = None;
         self.stage.trail = None;
         self.stage.timeline = Timeline::default();
         match self.automation.mode {
             Mode::Text => {
-                let demo = self.text.is_empty();
-                let text = if demo { DEMO_TEXT } else { &self.text };
-                // An unknown language is not an error yet, so the preview starts from US.
-                match prepare_plan(
-                    text,
-                    initial.unwrap_or_default(),
-                    self.auto_switch || demo || initial.is_none(),
-                ) {
+                let sample = setup.layouts.map(Layout::sample).join(" ");
+                let text = if demo { &sample } else { &self.text };
+                let switching = self.auto_switch || demo || setup.initial_layout.is_none();
+                match prepare_plan(text, initial, setup.second(initial, switching)) {
                     Ok(plan) => {
-                        self.stage.timeline =
-                            Timeline::text(text, &plan, self.typing_setup.shortcut, tempo)
+                        self.stage.timeline = Timeline::text(text, &plan, setup.shortcut, tempo)
                     }
                     Err(error) => self.stage.error = Some(error.to_string()),
                 }
             }
             Mode::Cycle => {
-                self.stage.timeline = Timeline::cycle(&self.automation.cycle, tempo);
+                self.stage.steps = if demo { demo_steps() } else { steps.clone() };
+                self.stage.timeline = Timeline::cycle(&self.stage.steps);
             }
             Mode::Mouse => {}
         }
-        self.stage.restart(initial.unwrap_or_default());
+        self.stage.restart(initial);
     }
 
     /// Move the preview along its own clock, or follow the counters of a real run.
     fn advance_stage(&mut self, ctx: &egui::Context, running: bool) {
-        let initial = self.typing_setup.initial_layout.unwrap_or_default();
+        let setup = &self.typing_setup;
+        let initial = setup.initial_layout.unwrap_or(setup.layouts[0]);
         if running != self.stage.was_running {
             self.stage.was_running = running;
             self.stage.countdown = None;
@@ -301,7 +369,7 @@ impl App {
         }
         let focused = ctx.input(|input| input.focused);
         let switch_codes = shortcut_codes(self.typing_setup.shortcut);
-        let steps = &self.automation.cycle.steps;
+        let step_count = self.automation.cycle.steps.len();
         let timeline = std::mem::take(&mut self.stage.timeline);
         if running {
             if self.sent > 0 {
@@ -324,13 +392,13 @@ impl App {
                                 continue;
                             }
                         }
-                        self.stage.play_beat(beat, &switch_codes, steps);
+                        self.stage.play_beat(beat, &switch_codes);
                     }
                 }
-                Mode::Cycle if !steps.is_empty() && self.sent > self.stage.cursor => {
+                Mode::Cycle if step_count > 0 && self.sent > self.stage.cursor => {
                     self.stage.cursor = self.sent;
-                    let step = Beat::Step((self.sent - 1) % steps.len());
-                    self.stage.play_beat(&step, &switch_codes, steps);
+                    let step = Beat::Step((self.sent - 1) % step_count);
+                    self.stage.play_beat(&step, &switch_codes);
                 }
                 _ => {}
             }
@@ -343,7 +411,7 @@ impl App {
                 self.stage.cursor += 1;
                 // After a pause of the window only the latest beats are shown.
                 if elapsed - at < 400 || self.stage.cursor == timeline.beats.len() {
-                    self.stage.play_beat(beat, &switch_codes, steps);
+                    self.stage.play_beat(beat, &switch_codes);
                 }
             }
             if elapsed > timeline.total_ms + LOOP_PAUSE_MS {
@@ -360,7 +428,7 @@ impl App {
     }
 
     pub(crate) fn show_stage(&mut self, ui: &mut Ui, running: bool) {
-        self.refresh_timeline();
+        self.refresh_timeline(running);
         self.advance_stage(ui.ctx(), running);
         let width = ui.available_width();
         if width >= 760.0 {
@@ -496,7 +564,10 @@ impl App {
         ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
         match self.automation.mode {
             Mode::Text => self.show_ribbon(ui),
-            Mode::Cycle => self.show_steps(ui),
+            Mode::Cycle => {
+                self.show_steps(ui);
+                self.show_screen(ui, running);
+            }
             Mode::Mouse => {}
         }
         if self.automation.mode == Mode::Mouse {
@@ -520,12 +591,14 @@ impl App {
             {
                 self.stage.playing = !self.stage.playing;
                 self.stage.trail = None;
+                let setup = &self.typing_setup;
                 self.stage
-                    .restart(self.typing_setup.initial_layout.unwrap_or_default());
+                    .restart(setup.initial_layout.unwrap_or(setup.layouts[0]));
             }
-            let demo = self.automation.mode == Mode::Text && self.text.is_empty();
             ui.label(
-                RichText::new(if demo {
+                RichText::new(if self.stage.demo && self.automation.mode == Mode::Cycle {
+                    "Пример. Свои шаги добавь ниже."
+                } else if self.stage.demo {
                     "Пример. В окна ничего не отправляется."
                 } else {
                     "Только показ. В окна ничего не отправляется."
@@ -551,21 +624,21 @@ impl App {
         let characters = &self.stage.timeline.characters;
         let current = self.stage.position;
         let first = current.map_or(0, |index| index.saturating_sub(visible / 3));
-        for (column, (index, character)) in characters
-            .iter()
-            .enumerate()
-            .skip(first)
-            .take(visible)
-            .enumerate()
-        {
-            let center = pos2(
-                rect.left() + 12.0 + (column as f32 + 0.5) * advance,
-                rect.center().y,
-            );
+        let mut left = rect.left() + 12.0;
+        for (index, character) in characters.iter().enumerate().skip(first).take(visible) {
+            // Korean syllables are twice as wide as Latin letters.
+            let width = if ('\u{1100}'..='\u{d7ff}').contains(character) && *character > '\u{3000}'
+            {
+                advance * 1.8
+            } else {
+                advance
+            };
+            let center = pos2(left + width / 2.0, rect.center().y);
+            left += width;
             let color = match current {
                 Some(current) if index == current => {
                     painter.rect_filled(
-                        Rect::from_center_size(center, vec2(advance + 4.0, 24.0)),
+                        Rect::from_center_size(center, vec2(width + 4.0, 24.0)),
                         6,
                         p.lime,
                     );
@@ -587,7 +660,7 @@ impl App {
         let p = appearance::palette(ui);
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
         let painter = ui.painter().with_clip_rect(rect);
-        let steps = &self.automation.cycle.steps;
+        let steps = &self.stage.steps;
         let current = self.stage.position.unwrap_or(0);
         let mut left = rect.left();
         // Keep the previous step visible, so the order is readable.
@@ -612,24 +685,23 @@ impl App {
         let p = appearance::palette(ui);
         let width = ui.available_width();
         let unit = width / ROW_UNITS;
-        let pitch = (unit * 0.94).min(38.0);
+        let cycle = self.automation.mode == Mode::Cycle;
+        // The small screen above needs the height in the cycle mode.
+        let pitch = (unit * 0.94).min(if cycle { 27.0 } else { 38.0 });
         let (rect, response) =
             ui.allocate_exact_size(vec2(width, pitch * KEY_ROWS as f32 + 6.0), Sense::hover());
         response.widget_info(|| {
             egui::WidgetInfo::labeled(
                 egui::WidgetType::Image,
                 true,
-                match self.stage.layout {
-                    Layout::Us => "Клавиатура, раскладка English US",
-                    Layout::Russian => "Клавиатура, русская раскладка",
-                },
+                format!("Клавиатура, раскладка: {}", self.stage.layout.name()),
             )
         });
         let painter = ui.painter();
         let mut bubbles: Vec<(Pos2, char, f32)> = Vec::new();
-        for (row, keys) in KEYBOARD.iter().enumerate() {
+        for row in 0..KEY_ROWS {
             let mut left = rect.left();
-            for key in *keys {
+            for key in &keyboard_row(row, self.stage.layout) {
                 let (mut glow, mut sunk) = (0.0_f32, false);
                 for flash in &self.stage.flashes {
                     if !flash.codes.contains(&key.code) {
@@ -781,7 +853,7 @@ impl App {
     }
 }
 
-fn step_label(step: &Step) -> String {
+pub(crate) fn step_label(step: &Step) -> String {
     match step {
         Step::Wait(ms) => format!("Пауза {ms} мс"),
         Step::Move { x, y } => format!("Мышь {x}, {y}"),
@@ -812,7 +884,7 @@ fn step_label(step: &Step) -> String {
     }
 }
 
-fn mix(from: Color32, to: Color32, amount: f32) -> Color32 {
+pub(crate) fn mix(from: Color32, to: Color32, amount: f32) -> Color32 {
     from.lerp_to_gamma(to, amount.clamp(0.0, 1.0))
 }
 
@@ -840,20 +912,17 @@ fn paint_key(
         Stroke::new(1.0_f32, mix(p.border, p.lime, glow)),
         StrokeKind::Inside,
     );
-    let label = match layout {
-        Layout::Us => key.us,
-        Layout::Russian => key.ru,
-    };
-    let long = label.chars().count() > 1;
+    let label = legend(key, layout);
+    let long = !key.name.is_empty();
     let color = mix(if long { p.muted } else { p.ink }, p.on_lime, glow);
     painter.text(
         face.center(),
         Align2::CENTER_CENTER,
         label,
         if long {
-            FontId::proportional(11.0)
+            FontId::proportional(11.0_f32.min(cap.height() * 0.55))
         } else {
-            bold(14.0)
+            bold(14.0_f32.min(cap.height() * 0.7))
         },
         color,
     );
@@ -886,29 +955,30 @@ mod tests {
 
     #[test]
     fn keyboard_rows_are_equal_and_every_typed_key_is_drawn() {
-        for row in KEYBOARD {
-            let units: f32 = row.iter().map(|key| key.width).sum();
-            assert!((units - ROW_UNITS).abs() < 0.001);
-        }
-        let ascii: String = (' '..='~').collect();
-        for (text, layout) in [
-            (ascii.as_str(), Layout::Us),
-            ("ЙЦУКЕНГШЩЗХЪФЫВАПРОЛДЖЭЯЧСМИТЬБЮЁ.\n\t", Layout::Russian),
-        ] {
-            for (character, stroke) in text
-                .chars()
-                .zip(keyscribe::keyboard::prepare(text, layout).expect("supported"))
-            {
-                let key = KEYBOARD
-                    .iter()
-                    .flat_map(|row| row.iter())
-                    .find(|key| key.code == stroke.windows)
-                    .expect("drawn key");
-                if character.is_alphabetic() {
-                    let label = if layout == Layout::Us { key.us } else { key.ru };
-                    assert_eq!(label, character.to_uppercase().to_string());
-                }
+        for layout in Layout::ALL {
+            let rows: Vec<Vec<Key>> = (0..KEY_ROWS).map(|row| keyboard_row(row, layout)).collect();
+            for row in &rows {
+                let units: f32 = row.iter().map(|key| key.width).sum();
+                assert!((units - ROW_UNITS).abs() < 0.001, "{layout:?}");
+            }
+            let typed = keyscribe::keyboard::prepare(layout.sample(), layout).expect("sample");
+            for stroke in typed {
+                assert!(
+                    rows.iter().flatten().any(|key| key.code == stroke.windows),
+                    "{layout:?}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn legends_follow_the_layout() {
+        let shown = |code, layout| legend(&key(code), layout);
+        assert_eq!(shown(0x10, Layout::Us), "Q");
+        assert_eq!(shown(0x10, Layout::Russian), "Й");
+        assert_eq!(shown(0x10, Layout::French), "A");
+        assert_eq!(shown(0x0c, Layout::German), "ß");
+        assert_eq!(shown(0x17, Layout::Turkish), "I");
+        assert_eq!(shown(0x28, Layout::Turkish), "İ");
     }
 }

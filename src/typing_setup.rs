@@ -19,14 +19,49 @@ impl Environment {
     }
 }
 
-#[derive(Default)]
 pub(crate) struct TypingSetup {
     pub(crate) environment: Option<Environment>,
+    /// Two layouts of the target window; the shortcut switches between them.
+    pub(crate) layouts: [Layout; 2],
     pub(crate) initial_layout: Option<Layout>,
     pub(crate) shortcut: Shortcut,
 }
 
+impl Default for TypingSetup {
+    fn default() -> Self {
+        Self {
+            environment: None,
+            layouts: [Layout::Us, Layout::Russian],
+            initial_layout: None,
+            shortcut: Shortcut::default(),
+        }
+    }
+}
+
 impl TypingSetup {
+    /// Choosing the layout of the other place swaps the two.
+    pub(crate) fn choose_layout(&mut self, place: usize, layout: Layout) {
+        let other = 1 - place;
+        if self.layouts[other] == layout {
+            self.layouts[other] = self.layouts[place];
+        }
+        self.layouts[place] = layout;
+        if self
+            .initial_layout
+            .is_some_and(|initial| !self.layouts.contains(&initial))
+        {
+            self.initial_layout = None;
+        }
+    }
+
+    /// The layout to switch to from `current`, if switching is on.
+    pub(crate) fn second(&self, current: Layout, auto_switch: bool) -> Option<Layout> {
+        self.layouts
+            .into_iter()
+            .find(|layout| *layout != current)
+            .filter(|_| auto_switch)
+    }
+
     pub(crate) fn select_environment(&mut self, environment: Environment) {
         if self.environment != Some(environment) {
             self.environment = Some(environment);
@@ -123,5 +158,21 @@ mod tests {
         assert!(setup.validate_text(true).is_err());
         assert_eq!(setup.validate_text(false), Ok(Layout::Us));
         assert_eq!(setup.validate_context(), Ok(Layout::Us));
+    }
+
+    #[test]
+    fn the_pair_never_repeats_a_layout_and_forgets_a_removed_current_language() {
+        let mut setup = TypingSetup {
+            initial_layout: Some(Layout::Russian),
+            ..TypingSetup::default()
+        };
+        setup.choose_layout(0, Layout::Russian);
+        assert_eq!(setup.layouts, [Layout::Russian, Layout::Us]);
+        assert_eq!(setup.initial_layout, Some(Layout::Russian));
+        setup.choose_layout(0, Layout::Spanish);
+        assert_eq!(setup.initial_layout, None);
+        assert_eq!(setup.second(Layout::Spanish, true), Some(Layout::Us));
+        assert_eq!(setup.second(Layout::Us, true), Some(Layout::Spanish));
+        assert_eq!(setup.second(Layout::Us, false), None);
     }
 }

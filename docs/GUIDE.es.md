@@ -4,6 +4,48 @@
 
 En Linux la parada de emergencia es **Ctrl+Shift+F12** o **Ctrl+Shift+Pause**, y las coordenadas se capturan con **Ctrl+Shift+F11**. Úsalos donde la guía diga Ctrl+Alt+F12 o Ctrl+Alt+F11.
 
+## Paso a paso
+
+Los mismos dibujos se abren en la aplicación con el botón **Инструкция**. El ejemplo escribe «Hello! ¡Hola, señor!» en inglés y español.
+
+### Acceso en macOS 27.3 y posteriores
+
+1. Pulsa **Доступ…** en la columna izquierda y después **Открыть настройки**. En System & App Protection Override pulsa **+** y elige Keyscribe.
+
+   <img src="screenshots/guide-access-1.png" alt="" width="560">
+
+2. Elige **Override System Protections**, no Choose Apps.
+
+   <img src="screenshots/guide-access-2.png" alt="" width="560">
+
+3. Pulsa OK en cada punto, después Allow y escribe la contraseña del Mac. Keyscribe debe mostrar **Готово**.
+
+   <img src="screenshots/guide-access-3.png" alt="" width="560">
+
+### Escribir
+
+1. Elige dónde se ejecuta Keyscribe, los dos idiomas de la ventana de destino, el que está activo ahora y el atajo que los cambia.
+
+   <img src="screenshots/guide-languages.png" alt="" width="560">
+
+2. Pega el texto, marca la casilla y pulsa **Начать набор**.
+
+   <img src="screenshots/guide-start.png" alt="" width="560">
+
+3. Durante la cuenta atrás haz clic en el campo donde necesitas el texto. Después no toques nada.
+
+   <img src="screenshots/guide-target.png" alt="" width="560">
+
+### Ciclo
+
+1. Añade pasos con **Добавить шаг**, toma el punto del clic con **Захват через 3 с** e indica las repeticiones. La pantalla pequeña reproduce el escenario.
+
+   <img src="screenshots/guide-cycle.png" alt="" width="560">
+
+## Distribuciones
+
+Keyscribe conoce estas distribuciones de Windows: inglés US y UK, ruso, ucraniano, español (España y Latinoamérica), francés, alemán, italiano, portugués (Portugal y Brasil), polaco (programadores), neerlandés, turco Q, checo, sueco, noruego, danés, finés, griego, húngaro, rumano (Standard), vietnamita, tailandés y coreano. La ventana de destino necesita la distribución de Windows con el mismo nombre; en las de macOS algunos signos están en otro sitio. Para el vietnamita elige la distribución Vietnamese, no Telex. Para el coreano activa antes el modo 한 del método de entrada. Una letra con acento puede necesitar dos pulsaciones, por eso ese texto va un poco más lento.
+
 ## Inicio rápido
 
 Si falta una opción obligatoria, al pulsar iniciar se desplaza la vista hasta ella
@@ -18,8 +60,8 @@ los campos nunca inicia acciones automáticamente.
    Citrix desde Windows. El perfil Mac propone **Control+Option+Space** y Windows
    **Win+Space**; también hay **Ctrl+Win+Space**, Alt+Shift, Ctrl+Shift y atajos
    personalizados. Comprueba el atajo dentro de tu sesión remota.
-   Después indica la **distribución actual de Windows dentro de Citrix**: English US
-   o ruso ЙЦУКЕН estándar. Para texto mixto, activa el cambio automático y
+   Después elige las **dos distribuciones de Windows dentro de Citrix** y marca la
+   que está activa allí ahora. Para texto mixto, activa el cambio automático y
    configura la combinación que cambia el idioma dentro de la sesión remota.
 4. Selecciona la misma distribución en Citrix y desactiva Bloq Mayús. Desactiva
    la sangría automática, el cierre de paréntesis y las comillas inteligentes
@@ -36,8 +78,8 @@ teclas de 100 ms y pausa tras cambiar de idioma de 400 ms. Son ajustables por se
 
 ## Distribuciones y caracteres
 
-El cambio automático requiere **exactamente dos distribuciones remotas**:
-English US y ruso ЙЦУКЕН estándar. Indica la distribución inicial correcta antes
+El cambio automático requiere **exactamente dos distribuciones remotas**,
+las mismas que has elegido en Keyscribe. Indica la distribución inicial correcta antes
 de cada ejecución. El atajo debe alternar entre ambas, no seleccionar siempre
 un único idioma. Puedes elegir Control+Option+Space, Win+Space, Ctrl+Win+Space,
 Alt+Shift, Ctrl+Shift o combinar
@@ -52,7 +94,7 @@ El entorno y el idioma empiezan sin seleccionar; el texto y los ciclos requieren
 ambos. Después de ejecutar, cancelar o fallar el inicio de sesión, debes indicar
 el idioma de nuevo. Cambiar el entorno borra el idioma y aplica el atajo de ese
 perfil. Los perfiles no cambian los ajustes del sistema ni añaden compatibilidad
-con el ruso de macOS: la distribución rusa de destino sigue siendo Windows ЙЦУКЕН.
+con las distribuciones de macOS: la ventana de destino necesita las de Windows.
 
 Cada salto de línea se envía como Enter, incluido el salto final. CRLF y CR
 aislado se convierten en un solo Enter. No se añade un Enter extra. Tab es una
@@ -146,7 +188,7 @@ nuevo y mostrar la copia actual en Finder. Activa Keyscribe en **Ajustes del
 Sistema → Privacidad y seguridad → Accesibilidad**. Se comprueba automáticamente,
 al regresar y antes de iniciar. Continuar vuelve a comprobar el acceso; si falta,
 el diálogo permanece abierto y resalta el bloque de permisos. Nunca inicia acciones automáticamente. Puedes abrirlo de nuevo desde
-**Доступ macOS** en la columna izquierda. Revocar el permiso cancela la tarea activa.
+**Доступ…** en la columna izquierda. Revocar el permiso cancela la tarea activa.
 Si macOS no muestra otra solicitud, abre los ajustes con el botón del diálogo.
 
 Cierra Keyscribe antes de recompilar: el script no sustituye una app en ejecución.

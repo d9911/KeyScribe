@@ -1,0 +1,134 @@
+name: Release
+
+# A push to master with a version that has no release yet, or its tag, builds every installer
+# and publishes the release. The same version is never released twice.
+# A manual start only builds the files and leaves them on the page of the run.
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: 1.97.0
+  PYTHONUTF8: 1
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: plan
+        name: Is this version already released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/plan_release.py
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macos, os: macos-15, platform: macos }
+          - { name: windows, os: ubuntu-24.04, platform: windows }
+          - { name: ubuntu-amd64, os: ubuntu-24.04, platform: linux }
+          - { name: ubuntu-arm64, os: ubuntu-24.04-arm, platform: linux }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo sh scripts/linux-packages.sh
+      - name: Install the Windows compiler
+        if: matrix.platform == 'windows'
+        run: >
+          sudo apt-get install -y --no-install-recommends nsis
+          gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64
+      - name: Install Rust
+        run: |
+          rustup toolchain install ${{ env.RUST_TOOLCHAIN }} --profile minimal
+          rustup default ${{ env.RUST_TOOLCHAIN }}
+      - name: Prepare the packaging tools
+        run: python scripts/project.py setup --platform ${{ matrix.platform }}
+      - name: Tests
+        run: cargo test --locked
+      - name: Build the installer
+        run: python scripts/project.py build --platform ${{ matrix.platform }}
+      - name: Install and start the DEB package
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get install -y xvfb libgl1-mesa-dri ./dist/*.deb
+          code=0
+          XDG_SESSION_TYPE=x11 LIBGL_ALWAYS_SOFTWARE=1 timeout 10 xvfb-run -a keyscribe || code=$?
+          # 124 means that the window was still open when the time ran out.
+          test "$code" -eq 124
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.deb
+            dist/*.zip
+            dist/*-setup.exe
+          if-no-files-found: error
+
+  windows-install:
+    needs: build
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows
+          path: files
+      - name: Install and remove the package
+        shell: pwsh
+        run: |
+          $setup = (Get-Item files/*-setup.exe).FullName
+          $folder = Join-Path $env:RUNNER_TEMP 'Keyscribe'
+          $install = Start-Process $setup -ArgumentList '/S', "/D=$folder" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Setup failed: $($install.ExitCode)" }
+          if (-not (Test-Path "$folder/Keyscribe.exe")) { throw 'Keyscribe.exe is not installed' }
+          $remove = Start-Process "$folder/Uninstall.exe" -ArgumentList '/S', "_?=$folder" -Wait -PassThru
+          if ($remove.ExitCode -ne 0) { throw "Uninstall failed: $($remove.ExitCode)" }
+          if (Test-Path "$folder/Keyscribe.exe") { throw 'Keyscribe.exe is still there' }
+
+  release:
+    needs: [plan, build, windows-install]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Checksums
+        working-directory: files
+        run: sha256sum * | tee ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          python3 .github/scripts/release_notes.py "$TAG" > notes.md
+          gh release create "$TAG" files/* --target "$GITHUB_SHA" --latest \
+            --title "Keyscribe ${TAG#v}" --notes-file notes.md --generate-notes
