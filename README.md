@@ -56,7 +56,7 @@ The files are not signed with a paid developer certificate, so Windows and macOS
 
 **Windows.** Run the setup file. If SmartScreen appears, choose More info, then Run anyway. Administrator rights are not needed. Remove the application in the usual list of installed apps.
 
-**macOS.** Open the DMG and drag Keyscribe to Applications. If macOS blocks the first start, open System Settings → Privacy & Security and choose Open Anyway ([Apple instructions](https://support.apple.com/guide/mac-help/mh40616/mac)). Then allow Keyscribe in Accessibility: without it macOS does not let any application press keys.
+**macOS.** Open the DMG and drag Keyscribe to Applications. If macOS blocks the first start, open System Settings → Privacy & Security and choose Open Anyway ([Apple instructions](https://support.apple.com/guide/mac-help/mh40616/mac)). Then give Keyscribe access. On macOS 27.3 and newer: System & App Protection Override, +, Keyscribe, and the grey button Override System Protections. Choose Apps is not enough, macOS drops the key presses. On older versions: Accessibility.
 
 **Ubuntu.** Install the package from the folder with the download:
 
@@ -66,7 +66,7 @@ sudo apt install ./keyscribe_*.deb
 
 Choose an X11 (Xorg) session when you sign in. On Wayland Keyscribe opens but does not send keys, because the emergency stop cannot work there.
 
-**Updates.** Press **Обновления** (Updates) at the bottom left. Keyscribe downloads the new installer, compares its checksum and opens it. On macOS drag the new copy to Applications and replace the old one; Accessibility access may have to be allowed again.
+**Updates.** Press **Обновления** (Updates) at the bottom left. Keyscribe downloads the new installer, compares its checksum and opens it. On macOS drag the new copy to Applications and replace the old one; the access has to be given again.
 
 ## First run
 

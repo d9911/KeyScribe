@@ -31,6 +31,7 @@ OUTPUT = Path(os.environ.get("KEYSCRIBE_OUTPUT", ROOT))
 DIST, BUILD = OUTPUT / "dist", OUTPUT / "build"
 HOST = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
 MINGW = "x86_64-w64-mingw32-"
+LOCAL_SIGNER = f"{NAME} Local"
 TOOLS = BUILD / "package-tools"
 TOOL_PYTHON = TOOLS / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CARGO = os.environ.get("CARGO", "cargo")
@@ -377,6 +378,64 @@ def mac_libraries(app: Path, binaries: list[Path]) -> None:
             )
 
 
+def signing_identity() -> str:
+    """A chosen certificate, the local one from the sign action, or a one-time signature."""
+    chosen = os.environ.get(CONFIG["signing_variable"])
+    if chosen:
+        return chosen
+    known = run(
+        *("security", "find-identity", "-p", "codesigning"),
+        capture_output=True,
+        text=True,
+    ).stdout
+    return LOCAL_SIGNER if f'"{LOCAL_SIGNER}"' in known else "-"
+
+
+def create_signer() -> None:
+    """Create a certificate in the login keychain, so macOS recognises every next build.
+
+    macOS binds the permission to press keys to the signature. The certificate works only
+    on this Mac and does not replace a paid Developer ID.
+    """
+    if HOST != "macos":
+        raise ValueError("The local certificate is needed only on macOS")
+    if signing_identity() == LOCAL_SIGNER:
+        print(f'The certificate "{LOCAL_SIGNER}" already exists.')
+        return
+    with tempfile.TemporaryDirectory() as directory:
+        folder = Path(directory)
+        config, key = folder / "config", folder / "key.pem"
+        certificate, bundle = folder / "certificate.pem", folder / "bundle.p12"
+        config.write_text(
+            "[req]\ndistinguished_name = name\nprompt = no\nx509_extensions = usage\n"
+            f"[name]\nCN = {LOCAL_SIGNER}\n"
+            "[usage]\nbasicConstraints = critical,CA:false\n"
+            "keyUsage = critical,digitalSignature\nextendedKeyUsage = critical,codeSigning\n"
+        )
+        openssl = "/usr/bin/openssl"
+        # The password protects only this temporary file between two commands.
+        password = os.urandom(16).hex()
+        quietly(
+            *(openssl, "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes"),
+            *("-days", "3650", "-config", config, "-keyout", key, "-out", certificate),
+        )
+        quietly(
+            *(openssl, "pkcs12", "-export", "-keypbe", "PBE-SHA1-3DES"),
+            *("-certpbe", "PBE-SHA1-3DES", "-macalg", "sha1", "-name", LOCAL_SIGNER),
+            *("-inkey", key, "-in", certificate, "-out", bundle),
+            *("-passout", f"pass:{password}"),
+        )
+        keychain = Path.home() / "Library/Keychains/login.keychain-db"
+        quietly(
+            *("security", "import", bundle, "-k", keychain, "-P", password),
+            *("-T", "/usr/bin/codesign"),
+        )
+    print(f'Created the certificate "{LOCAL_SIGNER}" in the login keychain.')
+    print(
+        "At the next build macOS asks for the keychain password: choose Always Allow."
+    )
+
+
 def dmg_background(folder: Path) -> Path:
     """Draw the disk image window for normal and Retina screens; dmgbuild joins the pair."""
     from PIL import Image, ImageDraw, ImageFont
@@ -453,7 +512,12 @@ def mac_package(
     (app / "Contents/Info.plist").write_bytes(plistlib.dumps(plist))
     shutil.copyfile(ROOT / CONFIG["mac_icon"], resources / plist["CFBundleIconFile"])
     mac_libraries(app, [executables / name for name in artifacts])
-    identity = os.environ.get(CONFIG["signing_variable"], "-")
+    identity = signing_identity()
+    if identity == "-":
+        print(
+            "Signed for this build only: macOS will ask for access again after an update."
+        )
+        print("To keep the access between builds run once: ./build.command sign")
     quietly("codesign", "--force", "--deep", "--sign", identity, app)
     quietly("codesign", "--verify", "--deep", "--strict", app)
     background = dmg_background(stage)
@@ -979,6 +1043,7 @@ def main() -> int:
             "help",
             "doctor",
             "setup",
+            "sign",
             "dev",
             "all",
             "build",
@@ -1004,6 +1069,7 @@ def main() -> int:
         for action, meaning in (
             ("doctor", "Read-only native tool diagnosis"),
             ("setup", "Prepare project packaging tools"),
+            ("sign", "macOS: keep the permission between builds"),
             ("dev", "Existing Cargo development GUI"),
             ("all", "Installers for macOS, Windows and Ubuntu"),
             ("build", "Installer for the current system"),
@@ -1017,6 +1083,9 @@ def main() -> int:
         return 0
     if args.action == "setup":
         setup(args.platform)
+        return 0
+    if args.action == "sign":
+        create_signer()
         return 0
     if args.action == "doctor":
         code = doctor(args.platform)

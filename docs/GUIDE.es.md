@@ -137,6 +137,8 @@ caracteres, aumenta las pausas y la duración de pulsación.
 
 ## Acceso de macOS
 
+**macOS 27.3 y posteriores.** Abre Ajustes del Sistema → Privacy & Security → System & App Protection Override. Si Keyscribe ya está en la lista, selecciónalo y pulsa −. Pulsa +, elige Keyscribe en Applications y después el botón gris **Override System Protections**. Confirma cada punto con OK, pulsa Allow y escribe la contraseña del Mac. Con **Choose Apps** macOS indica que hay acceso, pero descarta las pulsaciones, por eso Keyscribe no lo acepta. El resto describe versiones anteriores, donde el permiso se llama Accesibilidad.
+
 Sin permiso macOS aparece un diálogo bloqueante. Comprueba Accesibilidad y abre
 una conexión de Enigo sin enviar eventos; la app no exige otro permiso de envío.
 Tiene botones para solicitar acceso, abrir ajustes, comprobar de

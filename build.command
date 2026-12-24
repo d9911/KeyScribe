@@ -1,8 +1,9 @@
 #!/bin/sh
 # One start builds the installers for macOS, Windows and Ubuntu into dist.
-# macOS: double click in Finder. Terminal: ./build.command [all|local|build|start|dev|doctor]
+# macOS: double click in Finder. Terminal: ./build.command [all|local|build|start|sign|dev|doctor]
 #   all    every system (default); Windows and Ubuntu need Docker, for example OrbStack
 #   local  only this computer, then open the installer
+#   sign   macOS, once: a local certificate, so the access survives new builds
 cd "$(dirname "$0")" || exit 1
 PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.orbstack/bin:$PATH"
 export PATH
@@ -64,7 +65,10 @@ status=$(cat build/last-build.status)
 
 echo
 if [ "$status" -eq 0 ]; then
-    echo "Готово. Файлы лежат в папке dist."
+    case $action in
+        all | local | build | start) echo "Готово. Файлы лежат в папке dist." ;;
+        *) echo "Готово." ;;
+    esac
     if [ "$action" = all ] && command -v open >/dev/null && [ "$(uname)" = Darwin ]; then
         open dist
     fi

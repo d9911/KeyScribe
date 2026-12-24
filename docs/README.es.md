@@ -56,7 +56,7 @@ Los archivos no llevan un certificado de pago, por eso Windows y macOS avisan de
 
 **Windows.** Ejecuta el instalador. Si aparece SmartScreen, elige Más información y después Ejecutar de todas formas. No hacen falta permisos de administrador. Se desinstala desde la lista habitual de aplicaciones.
 
-**macOS.** Abre el DMG y arrastra Keyscribe a Aplicaciones. Si macOS bloquea el primer inicio, abre Ajustes del Sistema → Privacidad y seguridad y elige Abrir igualmente ([instrucciones de Apple](https://support.apple.com/guide/mac-help/mh40616/mac)). Después permite Keyscribe en Accesibilidad: sin ese permiso macOS no deja que ninguna aplicación pulse teclas.
+**macOS.** Abre el DMG y arrastra Keyscribe a Aplicaciones. Si macOS bloquea el primer inicio, abre Ajustes del Sistema → Privacidad y seguridad y elige Abrir igualmente ([instrucciones de Apple](https://support.apple.com/guide/mac-help/mh40616/mac)). Después da acceso a Keyscribe. En macOS 27.3 y posteriores: System & App Protection Override, +, Keyscribe y el botón gris Override System Protections. Choose Apps no basta, macOS descarta las pulsaciones. En versiones anteriores: Accesibilidad.
 
 **Ubuntu.** Instala el paquete desde la carpeta de la descarga:
 
@@ -66,7 +66,7 @@ sudo apt install ./keyscribe_*.deb
 
 Elige una sesión X11 (Xorg) al iniciar sesión. En Wayland Keyscribe se abre, pero no envía teclas, porque allí la parada de emergencia no funciona.
 
-**Actualizaciones.** Pulsa **Обновления** (Actualizaciones) abajo a la izquierda. Keyscribe descarga el nuevo instalador, comprueba su suma y lo abre. En macOS arrastra la nueva copia a Aplicaciones y sustituye la anterior; puede que haya que volver a permitir el acceso en Accesibilidad.
+**Actualizaciones.** Pulsa **Обновления** (Actualizaciones) abajo a la izquierda. Keyscribe descarga el nuevo instalador, comprueba su suma y lo abre. En macOS arrastra la nueva copia a Aplicaciones y sustituye la anterior; hay que volver a dar el acceso.
 
 ## Primer uso
 

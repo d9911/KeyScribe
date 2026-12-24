@@ -137,6 +137,8 @@ hold delays if characters are lost.
 
 ## macOS access
 
+**macOS 27.3 and newer.** Open System Settings → Privacy & Security → System & App Protection Override. If Keyscribe is already listed, select it and press −. Press +, choose Keyscribe in Applications, then the grey button **Override System Protections**. Confirm every item with OK, press Allow and enter the Mac password. With **Choose Apps** macOS reports access but drops the key presses, so Keyscribe does not accept it. The rest of this section describes older versions, where the permission is called Accessibility.
+
 Missing macOS access opens a blocking dialog. It checks Accessibility and opens
 an Enigo connection without posting events; no separate event-posting permission
 is required by the app. It offers **Запросить доступ** (Request), **Открыть настройки**
