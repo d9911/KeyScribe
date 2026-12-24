@@ -567,7 +567,8 @@ def mac_package(
     with without_hdiutil_notice():
         build_dmg(
             str(dmg),
-            NAME,
+            # Finder may take the picture of another open disk with the same name.
+            f"{NAME} {VERSION}",
             settings={
                 "files": [str(app)],
                 "symlinks": {"Applications": "/Applications"},
