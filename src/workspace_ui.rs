@@ -1,10 +1,4 @@
-use crate::{
-    appearance::{self, Theme},
-    automation_ui::Mode,
-    guidance::Field,
-    typing_setup::Environment,
-    App,
-};
+use crate::{appearance, automation_ui::Mode, guidance::Field, typing_setup::Environment, App};
 use eframe::egui::{self, RichText, Stroke};
 use keyscribe::{
     keyboard::Layout,
@@ -12,147 +6,101 @@ use keyscribe::{
 };
 use std::sync::atomic::Ordering;
 
+const EDITOR_ID: &str = "source-text";
+
+/// Light falls from the top of the workspace and fades into the background.
+fn paint_sky(ui: &egui::Ui, p: appearance::Palette) {
+    let rect = ui.max_rect();
+    let horizon = rect.top() + 420.0;
+    let mut mesh = egui::Mesh::default();
+    for (y, color) in [(rect.top(), p.sky), (horizon, p.background)] {
+        mesh.colored_vertex(egui::pos2(rect.left(), y), color);
+        mesh.colored_vertex(egui::pos2(rect.right(), y), color);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+/// The strip under the transparent title bar moves the window; a double click enlarges it.
+pub(crate) fn drag_window(ui: &egui::Ui, height: f32) {
+    let mut strip = ui.max_rect();
+    strip.max.y = strip.min.y + height;
+    let response = ui.interact(
+        strip,
+        ui.id().with("title-strip"),
+        egui::Sense::click_and_drag(),
+    );
+    if response.double_clicked() {
+        let maximized = ui.input(|input| input.viewport().maximized.unwrap_or(false));
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
+    } else if response.drag_started_by(egui::PointerButton::Primary) {
+        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    }
+}
+
 impl App {
     pub(crate) fn show_workspace(&mut self, ctx: &egui::Context, running: bool) {
         self.follow_guidance();
         let p = self.theme.palette();
-        egui::TopBottomPanel::top("header")
-            .frame(
-                egui::Frame::new()
-                    .fill(p.surface)
-                    .inner_margin(egui::Margin::symmetric(24, 16)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::Image::new(&self.brand_icon)
-                            .fit_to_exact_size(egui::vec2(46.0, 46.0)),
-                    );
-                    ui.vertical(|ui| {
-                        ui.label(RichText::new("Keyscribe").size(22.0).strong());
-                        ui.label(
-                            RichText::new("Клавиши. Мышь. Меньше рутины.")
-                                .size(13.0)
-                                .color(p.muted),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if cfg!(target_os = "macos")
-                            && ui
-                                .add_enabled(
-                                    !running,
-                                    egui::Button::new(if self.permissions.access.allowed() {
-                                        "Доступ macOS ✓"
-                                    } else {
-                                        "Доступ macOS…"
-                                    }),
-                                )
-                                .clicked()
-                        {
-                            self.permissions.refresh();
-                            self.permissions.dialog_open = true;
-                            self.ready = false;
-                        }
-                        let previous = self.theme;
-                        ui.selectable_value(&mut self.theme, Theme::Dark, "Тёмная");
-                        ui.selectable_value(&mut self.theme, Theme::Light, "Светлая");
-                        ui.label(RichText::new("Тема").small().color(p.muted));
-                        if previous != self.theme {
-                            self.theme.apply(ctx);
-                        }
-                    });
-                });
-            });
+        self.show_sidebar(ctx, running);
 
         egui::TopBottomPanel::bottom("run-controls")
+            .show_separator_line(false)
             .frame(
                 egui::Frame::new()
-                    .fill(p.surface)
-                    .inner_margin(egui::Margin::symmetric(24, 14)),
+                    .fill(p.background)
+                    .inner_margin(egui::Margin {
+                        left: 24,
+                        right: 24,
+                        top: 4,
+                        bottom: 18,
+                    }),
             )
-            .show(ctx, |ui| self.show_run_controls(ui, running));
-
-        egui::SidePanel::left("navigation")
-            .resizable(false)
-            .exact_width(192.0)
-            .frame(egui::Frame::new().fill(p.surface).inner_margin(16))
             .show(ctx, |ui| {
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("РАБОЧЕЕ ПРОСТРАНСТВО")
-                        .size(10.0)
-                        .color(p.muted),
-                );
-                ui.add_space(10.0);
-                ui.add_enabled_ui(!running, |ui| {
-                    for (mode, title, caption) in [
-                        (Mode::Text, "Набор текста", "English + Русский"),
-                        (Mode::Mouse, "Движение мыши", "Случайные траектории"),
-                        (Mode::Cycle, "Цикл действий", "Клавиши и клики"),
-                    ] {
-                        let active = self.automation.mode == mode;
-                        let response = ui.add_sized(
-                            [160.0, 42.0],
-                            egui::Button::new(RichText::new(title).strong())
-                                .fill(if active { p.accent_soft } else { p.surface })
-                                .stroke(Stroke::new(1.0, if active { p.accent } else { p.surface }))
-                                .corner_radius(10),
-                        );
-                        ui.label(RichText::new(caption).size(11.0).color(p.muted));
-                        ui.add_space(12.0);
-                        if response.clicked() && !active {
-                            self.automation.mode = mode;
-                            self.ready = false;
-                            self.guidance.point_to(None);
-                            self.automation.capture_target = None;
-                            self.automation.capture_deadline = None;
-                            self.sent = 0;
-                            self.total = 0;
-                            self.status = match mode {
-                                Mode::Text => "Готово к вводу текста",
-                                Mode::Mouse => "Готово к движению мыши",
-                                Mode::Cycle => "Готово к выполнению сценария",
-                            }
-                            .into();
-                        }
-                    }
-                });
-                ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
-                    ui.label(
-                        RichText::new("Возврат в Keyscribe\nостанавливает выполнение.")
-                            .size(12.0)
-                            .color(p.muted),
-                    );
-                    ui.separator();
-                    ui.label(RichText::new(crate::STOP_LABEL).monospace().size(12.0));
-                    ui.label(RichText::new("Быстрая остановка").size(12.0).strong());
-                });
+                appearance::card(ui)
+                    .inner_margin(egui::Margin::symmetric(16, 12))
+                    .corner_radius(24)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        self.show_run_controls(ui, running);
+                    });
             });
 
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(p.background).inner_margin(0))
             .show(ctx, |ui| {
+                paint_sky(ui, p);
+                let strip = appearance::title_strip(ctx);
+                if strip > 0.0 {
+                    drag_window(ui, strip);
+                    ui.add_space(strip - 12.0);
+                }
                 ui.spacing_mut().scroll = egui::style::ScrollStyle {
                     bar_width: 8.0,
-                    bar_inner_margin: 12.0,
-                    bar_outer_margin: 12.0,
+                    bar_inner_margin: 6.0,
+                    bar_outer_margin: 6.0,
                     handle_min_length: 36.0,
-                    foreground_color: true,
+                    foreground_color: false,
                     ..egui::style::ScrollStyle::solid()
                 };
+                // The track stays invisible, only the handle is drawn.
+                ui.visuals_mut().extreme_bg_color = egui::Color32::TRANSPARENT;
+                ui.visuals_mut().widgets.inactive.bg_fill = p.border.lerp_to_gamma(p.muted, 0.35);
                 egui::ScrollArea::vertical()
                     .id_salt(("workspace", self.automation.mode as u8))
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         egui::Frame::new()
                             .inner_margin(egui::Margin {
-                                left: 24,
-                                right: 12,
+                                left: 28,
+                                right: 14,
                                 top: 24,
-                                bottom: 32,
+                                bottom: 28,
                             })
                             .show(ui, |ui| {
+                                ui.visuals_mut().widgets.inactive.bg_fill = p.soft;
                                 self.show_mode_content(ui, running);
                             });
                     });
@@ -160,36 +108,21 @@ impl App {
     }
 
     fn show_mode_content(&mut self, ui: &mut egui::Ui, running: bool) {
-        let p = appearance::palette(ui);
-        let (title, caption) = match self.automation.mode {
-            Mode::Text => (
-                "Точный текст, привычные клавиши",
-                "Вставь текст, настрой раскладки и выбери целевое окно после запуска.",
-            ),
-            Mode::Mouse => (
-                "Движение в заданных границах",
-                "Разные точки, изгибы и паузы — внутри выбранной области.",
-            ),
-            Mode::Cycle => (
-                "Один сценарий. Нужное число повторов.",
-                "Собери последовательность клавиш, кликов и пауз для повторяющейся задачи.",
-            ),
-        };
-        ui.heading(title);
-        ui.label(RichText::new(caption).color(p.muted));
-        ui.add_space(16.0);
+        self.show_stage(ui, running);
+        ui.add_space(18.0);
         ui.add_enabled_ui(!running, |ui| {
             if self.automation.mode == Mode::Text {
-                if ui.available_width() >= 790.0 {
-                    let editor_width = ui.available_width() - 350.0;
+                if ui.available_width() >= 760.0 {
+                    let editor_width = ui.available_width() - 372.0;
                     ui.horizontal_top(|ui| {
                         ui.vertical(|ui| {
                             ui.set_width(editor_width);
                             self.guided_field(ui, Field::Text, |app, ui| app.show_editor(ui));
                         });
-                        ui.add_space(8.0);
+                        ui.add_space(6.0);
                         ui.vertical(|ui| {
-                            ui.set_width(332.0);
+                            ui.set_width(346.0);
+                            ui.add_space(6.0);
                             self.show_text_settings(ui);
                         });
                     });
@@ -205,12 +138,12 @@ impl App {
                         self.show_input_context(ui);
                         ui.small("Клавиши цикла используют текущую раскладку целевого окна. Автопереключение текста к циклу не применяется.");
                     });
-                    ui.add_space(12.0);
+                    ui.add_space(14.0);
                 }
                 if self.automation.show(ui) {
                     self.ready = false;
                 }
-                ui.add_space(12.0);
+                ui.add_space(14.0);
                 appearance::card(ui).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     self.show_timing(ui);
@@ -220,7 +153,6 @@ impl App {
                 }
             }
         });
-        ui.add_space(12.0);
     }
 
     fn show_editor(&mut self, ui: &mut egui::Ui) {
@@ -238,7 +170,7 @@ impl App {
         appearance::card(ui).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Текст для набора").size(18.0).strong());
+                ui.label(RichText::new("Текст для набора").font(appearance::bold(17.0)));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.button("Очистить").clicked() {
                         self.text.clear();
@@ -247,24 +179,36 @@ impl App {
                 });
             });
             ui.add_space(6.0);
-            egui::ScrollArea::vertical()
-                .id_salt("source")
-                .max_height(340.0)
+            let editing = ui.memory(|memory| memory.has_focus(egui::Id::new(EDITOR_ID)));
+            egui::Frame::new()
+                .fill(p.soft)
+                .corner_radius(14)
+                .stroke(Stroke::new(
+                    2.0_f32,
+                    if editing { p.accent } else { p.soft },
+                ))
                 .show(ui, |ui| {
-                    if ui
-                        .add(
-                            egui::TextEdit::multiline(&mut self.text)
-                                .font(egui::TextStyle::Monospace)
-                                .margin(16)
-                                .hint_text(hint)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(17)
-                                .lock_focus(true),
-                        )
-                        .changed()
-                    {
-                        self.ready = false;
-                    }
+                    egui::ScrollArea::vertical()
+                        .id_salt("source")
+                        .max_height(300.0)
+                        .show(ui, |ui| {
+                            if ui
+                                .add(
+                                    egui::TextEdit::multiline(&mut self.text)
+                                        .font(egui::TextStyle::Monospace)
+                                        .margin(16)
+                                        .frame(false)
+                                        .hint_text(hint)
+                                        .desired_width(f32::INFINITY)
+                                        .id(egui::Id::new(EDITOR_ID))
+                                        .desired_rows(13)
+                                        .lock_focus(true),
+                                )
+                                .changed()
+                            {
+                                self.ready = false;
+                            }
+                        });
                 });
             ui.horizontal(|ui| {
                 ui.label(
@@ -298,9 +242,7 @@ impl App {
     fn show_layout_settings(&mut self, ui: &mut egui::Ui) {
         self.show_input_context(ui);
         ui.add_space(6.0);
-        if ui
-            .checkbox(&mut self.auto_switch, "Переключать US / RU по тексту")
-            .changed()
+        if appearance::check(ui, &mut self.auto_switch, "Переключать US / RU по тексту").changed()
         {
             self.ready = false;
         }
@@ -345,9 +287,13 @@ impl App {
                     (Layout::Us, "English US"),
                     (Layout::Russian, "Русская ЙЦУКЕН"),
                 ] {
-                    if ui
-                        .selectable_value(&mut app.typing_setup.initial_layout, Some(layout), label)
-                        .changed()
+                    if appearance::choice(
+                        ui,
+                        &mut app.typing_setup.initial_layout,
+                        Some(layout),
+                        label,
+                    )
+                    .changed()
                     {
                         app.ready = false;
                     }
@@ -374,10 +320,10 @@ impl App {
         ui.small("Проверь сочетание в целевом окне: оно должно менять удалённый язык, а не язык локального компьютера.");
         egui::CollapsingHeader::new("Своё сочетание").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.typing_setup.shortcut.control, "Ctrl");
-                ui.checkbox(&mut self.typing_setup.shortcut.alt, "Alt / Option");
-                ui.checkbox(&mut self.typing_setup.shortcut.shift, "Shift");
-                ui.checkbox(&mut self.typing_setup.shortcut.meta, "Win / Command");
+                appearance::check(ui, &mut self.typing_setup.shortcut.control, "Ctrl");
+                appearance::check(ui, &mut self.typing_setup.shortcut.alt, "Alt / Option");
+                appearance::check(ui, &mut self.typing_setup.shortcut.shift, "Shift");
+                appearance::check(ui, &mut self.typing_setup.shortcut.meta, "Win / Command");
             });
             egui::ComboBox::from_id_salt("switch-trigger")
                 .selected_text(
@@ -431,17 +377,21 @@ impl App {
             "Темп выполнения",
             "Увеличь паузы для медленного соединения",
         );
-        number_field(ui, "До начала", &mut self.countdown, 3..=60, " с");
-        if self.automation.mode != Mode::Mouse {
-            number_field(
-                ui,
-                "Между действиями",
-                &mut self.interval_ms,
-                20..=2000,
-                " мс",
-            );
-            number_field(ui, "Удержание клавиши", &mut self.hold_ms, 10..=200, " мс");
-        }
+        // On a wide card the values stay close to their names.
+        ui.scope(|ui| {
+            ui.set_max_width(ui.available_width().min(420.0));
+            number_field(ui, "До начала", &mut self.countdown, 3..=60, " с");
+            if self.automation.mode != Mode::Mouse {
+                number_field(
+                    ui,
+                    "Между действиями",
+                    &mut self.interval_ms,
+                    20..=2000,
+                    " мс",
+                );
+                number_field(ui, "Удержание клавиши", &mut self.hold_ms, 10..=200, " мс");
+            }
+        });
     }
 
     fn show_run_controls(&mut self, ui: &mut egui::Ui, running: bool) {
@@ -459,7 +409,7 @@ impl App {
         }
         self.guided_field(ui, Field::Confirmation, |app, ui| {
             ui.add_enabled_ui(!running && context_error.is_none() && app.permissions.can_start(), |ui| {
-                ui.checkbox(&mut app.ready, match app.automation.mode {
+                appearance::check(ui, &mut app.ready, match app.automation.mode {
                     Mode::Text if app.auto_switch => "В Citrix только US и RU; начальная раскладка верна, переключение проверено, Caps Lock выключен",
                     Mode::Text => "Раскладка в Citrix выбрана верно, Caps Lock выключен",
                     Mode::Mouse => "Область вокруг курсора будет внутри нужного окна",
@@ -474,6 +424,7 @@ impl App {
                 }
             });
         }
+        let roomy = ui.available_width() > 620.0;
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(
@@ -484,13 +435,12 @@ impl App {
                             Mode::Mouse => "Запустить мышь",
                             Mode::Cycle => "Запустить цикл",
                         })
-                        .strong()
-                        .color(p.on_accent),
+                        .font(appearance::bold(15.5))
+                        .color(p.on_lime),
                     )
-                    .fill(p.accent)
-                    .stroke(Stroke::NONE)
-                    .corner_radius(24)
-                    .min_size(egui::vec2(170.0, 42.0)),
+                    .fill(p.lime)
+                    .corner_radius(23)
+                    .min_size(egui::vec2(184.0, 46.0)),
                 )
                 .clicked()
             {
@@ -499,32 +449,43 @@ impl App {
             if ui
                 .add_enabled(
                     running,
-                    egui::Button::new("Остановить")
-                        .corner_radius(24)
-                        .min_size(egui::vec2(124.0, 42.0)),
+                    egui::Button::new(RichText::new("Остановить").font(appearance::bold(15.5)))
+                        .corner_radius(23)
+                        .min_size(egui::vec2(132.0, 46.0)),
                 )
                 .clicked()
             {
                 self.cancel.store(true, Ordering::SeqCst);
             }
             ui.vertical(|ui| {
-                ui.label(RichText::new(&self.status).strong());
-                ui.label(
-                    RichText::new(format!("Стоп из любого окна: {}", crate::STOP_LABEL))
+                ui.label(RichText::new(&self.status).font(appearance::bold(14.5)));
+                // The sidebar shows the same shortcut, so a narrow window can skip it here.
+                if roomy {
+                    ui.label(
+                        RichText::new(format!(
+                            "Стоп из любого окна: {}",
+                            crate::STOP_LABEL.replace('\n', " или ")
+                        ))
                         .size(12.0)
                         .color(p.muted),
-                );
+                    );
+                }
             });
         });
         if self.total > 0 {
             ui.add(
                 egui::ProgressBar::new(self.sent as f32 / self.total as f32)
-                    .fill(p.accent)
-                    .desired_height(18.0)
-                    .text(format!(
-                        "{}: {} / {}",
-                        self.progress_caption, self.sent, self.total
-                    )),
+                    .fill(p.lime)
+                    .desired_height(10.0)
+                    .corner_radius(5),
+            );
+            ui.label(
+                RichText::new(format!(
+                    "{}: {} из {}",
+                    self.progress_caption, self.sent, self.total
+                ))
+                .small()
+                .color(p.muted),
             );
         }
     }

@@ -6,6 +6,30 @@
 Установленному приложению Rust, Cargo, Python, Make и терминал не нужны.
 Версия пакетов берётся из Cargo.toml; идентификатор `local.keyscribe.desktop` сохранён.
 
+## Все системы сразу
+
+Запусти на Mac `build.command` из корня проекта, можно двойным щелчком. В `dist/` появятся:
+
+| Файл | Система | Где собирается |
+| --- | --- | --- |
+| `Keyscribe-0.2.0-macos-universal.dmg` | macOS, Apple silicon и Intel | на самом Mac |
+| `Keyscribe-0.2.0-windows-x86_64-setup.exe` | Windows x64 | в контейнере, MinGW и NSIS |
+| `keyscribe_0.2.0_arm64.deb`, `keyscribe_0.2.0_amd64.deb` | Ubuntu 24.04 | в контейнерах `linux/arm64` и `linux/amd64` |
+| `SHA256SUMS.txt` | контрольные суммы | |
+
+Для контейнеров нужен Docker, на Mac подходит OrbStack: если он закрыт, скрипт откроет его сам.
+Первый раз скачиваются образы и компиляторы, дальше они берутся из кеша. Описание образа:
+`packaging/container/Dockerfile`. Ошибка в одной системе не останавливает остальные, итог выводится
+в конце. Пакеты прошлых версий переносятся в `dist/previous/`, журнал лежит в `build/last-build.log`.
+Собрать версию для macOS можно только на Mac.
+
+Освободить место: `docker volume ls -q | grep keyscribe- | xargs docker volume rm` и
+`docker images -q "keyscribe-build" | xargs docker rmi`.
+
+## Только этот компьютер
+
+`./build.command local`, на Windows `build.cmd`: собрать и открыть установщик.
+
 | Команда       | Действие                                                               |
 | ------------- | ---------------------------------------------------------------------- |
 | `make help`   | Команды и каталог результатов                                          |
@@ -18,8 +42,7 @@
 | `make start`  | Собрать и открыть release-копию                                        |
 | `make check`  | Существующие fmt, Clippy и тесты                                       |
 
-PowerShell без GNU Make: `./package.ps1 setup`, `./package.ps1 doctor`,
-`./package.ps1 local`, `./package.ps1 run`. Можно передать `-PythonExe` с путём к Python.
+Команду можно передать и туда: `./build.command doctor`, `build.cmd run`.
 Старые `scripts/build-macos.sh` и `scripts/build-windows.ps1` делегируют сборку одному
 локальному `scripts/project.py` и проверяют нативную ОС.
 
@@ -27,6 +50,27 @@ PowerShell без GNU Make: `./package.ps1 setup`, `./package.ps1 doctor`,
 `CARGO_TARGET_DIR`. Проверена сборка из каталога с пробелами. При ошибке компиляции
 или упаковки предыдущие готовые пакеты не заменяются; активные приложения не завершаются.
 В исходники не включаются build/dist и зависимости инструментов.
+
+## GitHub Actions
+
+| Файл | Когда работает | Что делает |
+| --- | --- | --- |
+| `check.yml` | Пуш в `main`, pull request | Форматирование, Clippy и тесты на Ubuntu, macOS и Windows, ссылки в документации |
+| `release.yml` | Тег вида `v0.2.0` или ручной запуск | Собирает четыре установщика; по тегу готовит черновик выпуска с `SHA256SUMS.txt` |
+| `update-year.yml` | 1 января, пуш в `main`, ручной запуск | Обновляет годы проекта в README |
+
+Чтобы выпустить версию:
+
+1. Измени `version` в `Cargo.toml` и выполни `cargo build`, чтобы обновился `Cargo.lock`.
+2. Отправь изменения в `main` и дождись зелёной проверки.
+3. Поставь тег с той же версией и отправь его: `git tag v0.2.0`, `git push origin v0.2.0`.
+4. Когда сборка закончится, открой Releases, проверь черновик и нажми Publish release.
+
+Кнопка «Обновления» в приложении видит только опубликованный выпуск: черновик она не покажет.
+Ей нужны установщик своей системы и `SHA256SUMS.txt`.
+
+Тег, который не совпадает с версией в `Cargo.toml`, останавливает сборку. Для пробы без тега
+запусти Release вручную на вкладке Actions: файлы появятся на странице этого запуска.
 
 ## macOS
 
@@ -36,11 +80,11 @@ make doctor
 make local
 ```
 
-Результаты текущей arm64-сборки:
+Результаты, одни файлы для Apple silicon и Intel:
 
 - `dist/Keyscribe.app`;
-- `dist/Keyscribe-0.1.0-macos-arm64.dmg`;
-- `dist/Keyscribe-macos-arm64.zip`.
+- `dist/Keyscribe-0.2.0-macos-universal.dmg`;
+- `dist/Keyscribe-macos-universal.zip`.
 
 Перетащите приложение в Applications в окне DMG и запускайте установленную копию
 оттуда. Перед обновлением остановите ввод, сохраните нужный текст и закройте приложение.
@@ -49,30 +93,30 @@ make local
 
 По умолчанию используется локальная ad-hoc подпись. Для имеющегося Developer ID
 сохранена `KEYSCRIBE_SIGNING_IDENTITY`. Notarization и публикация не выполняются.
-Сборка arm64 не является universal; Intel требует отдельной нативной сборки и проверки.
+На Intel сборка не проверена.
 Разрешения Accessibility не сбрасываются сборщиком. После смены подписи/пути может
 потребоваться пользовательское подтверждение для новой копии в системных настройках.
 
 ## Windows x64
 
 Собирать в Developer PowerShell для Visual Studio с C++ Build Tools и Windows SDK,
-Rust MSVC target, Python 3.11+ и Inno Setup 6.3+. Нужен `dumpbin.exe` либо `objdump.exe`
-для фактической проверки DLL. `ISCC` может задавать путь до Inno Setup.
+Rust MSVC target, Python 3.11+ и NSIS 3. Нужен `dumpbin.exe` либо `objdump.exe`
+для фактической проверки DLL.
 
 ```powershell
-.\package.ps1 setup
-.\package.ps1 doctor
-.\package.ps1 local
+.\build.cmd setup
+.\build.cmd doctor
+.\build.cmd local
 ```
 
 Результаты: `dist/windows-x64/Keyscribe.exe`, `dist/Keyscribe-windows-x64.zip`
-и `dist/Keyscribe-0.1.0-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
+и `dist/Keyscribe-0.2.0-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
 отсутствие необходимой библиотеки останавливает создание установщика.
 
 Установка для текущего пользователя, ярлык меню и необязательный ярлык рабочего стола;
 удаление через штатный список приложений. Mutex блокирует обновление/удаление работающей
 копии. Автозапуск приложения и службы не создаются.
-Нативный установщик Windows в этой итерации не собран и не проверен.
+`release.yml` собирает установщик на GitHub, устанавливает его и удаляет. Набор текста на Windows вручную не проверен.
 
 ## Ubuntu 24.04, X11
 
@@ -84,11 +128,10 @@ sudo apt-get install build-essential pkg-config python3 python3-venv dpkg-dev bi
 make setup
 make doctor
 make build
-sudo apt install ./dist/keyscribe_0.1.0_arm64.deb
+sudo apt install ./dist/keyscribe_0.2.0_arm64.deb
 ```
 
-Последняя команда относится к проверенной arm64-сборке. На amd64 используйте
-пакет с фактической архитектурой из его имени; amd64 в этой итерации не проверен.
+Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.2.0_amd64.deb`.
 Приложение появляется в меню; `/usr/bin/keyscribe` запускает `/opt/keyscribe/keyscribe`.
 Runtime-зависимости из ELF вычисляются `dpkg-shlibdeps`; необходимые библиотеки GUI
 указаны дополнительно для динамически загружаемых X11/OpenGL-компонентов.
@@ -107,6 +150,10 @@ Windows scan code с константой; карта полностью про�
 
 Причина различия проверена на X11: `Ctrl+Alt+F12` не дошёл до обработчика при XKB VT-action
 в раскладке F12; вариант без Alt сработал. Резервная Pause проверена с удержанным Alt.
+Если в самой системе язык переключается по Ctrl+Shift, XKB забирает второй модификатор и до
+обработчика доходит только один. Поэтому на время выполнения дополнительно занимаются
+Ctrl+F12, Shift+F12, Ctrl+Pause и Shift+Pause; после остановки они освобождаются. Если цикл
+сам нажимает F12, эти варианты не включаются.
 Конфликтующие сочетания зарезервированы и не принимаются как действия/переключатели раскладки.
 
 **Wayland:** автоматизация явно блокируется до отправки событий. Текущий global-hotkey
@@ -114,7 +161,16 @@ Windows scan code с константой; карта полностью про�
 окнах. Для автоматизации выбирайте X11/Xorg при входе в систему. Полный Wayland backend
 не реализован; проверено блокирование режима, а не реальный Wayland-сеанс.
 
-## Свежая проверка 26 октября 2026
+## Проверка 23 декабря 2026, версия 0.2.0
+
+- Ubuntu 24.04 amd64, Xvfb: fmt, Clippy и тесты; `.deb` собран, установлен и запущен.
+- Смешанный текст из 70 символов набран в Mousepad и на экране совпал с исходным.
+- Остановка Ctrl+Shift+F12 и Ctrl+Shift+Pause проверена, в том числе когда система
+  переключает язык по Ctrl+Shift.
+- Windows: пакет собран в контейнере, установлен, запущен и удалён в Wine 9. На настоящей Windows не проверен.
+- Процессы GitHub не запускались.
+
+## Проверка 26 октября 2026, версия 0.1.0
 
 - macOS arm64: 32 существующих теста, fmt и Clippy; `.app`, DMG и ZIP собраны.
 - Копия из read-only DMG вне репозитория: подпись, ресурсы, версия и реальное окно
@@ -138,7 +194,6 @@ Citrix-сессии, иных дистрибутивов, Windows-установ
 - [global-hotkey platforms](https://github.com/tauri-apps/global-hotkey).
 - [XKB physical key names](https://sources.debian.org/src/xkeyboard-config/2.42-1/keycodes/evdev/).
 - [eframe dependencies](https://github.com/emilk/egui/tree/main/crates/eframe).
-- [Inno Setup AppMutex](https://jrsoftware.org/ishelp/topic_setup_appmutex.htm).
 
 Итоговая упаковка включает эту публичную инструкцию. Дополнительно проверен откат при искусственной ошибке продвижения файлов: прежние .app, установщики и manifest восстановлены; output-symlink отклоняется до замены. Повторная проверка активного экземпляра выполняется непосредственно перед продвижением.
 

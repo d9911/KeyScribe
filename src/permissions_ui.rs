@@ -12,7 +12,7 @@ impl App {
                 egui::Frame::popup(&ctx.style())
                     .fill(p.surface)
                     .inner_margin(24)
-                    .corner_radius(16),
+                    .corner_radius(24),
             )
             .show(ctx, |ui| {
                 ui.set_width(510.0_f32.min(ctx.content_rect().width() - 80.0));
@@ -99,7 +99,7 @@ impl App {
                 ui.add_space(10.0);
                 ui.separator();
                 ui.label(RichText::new("До подтверждения доступа запуск всех режимов заблокирован. Статус проверяется автоматически; выполнение само не начинается.").small().color(p.muted));
-                if ui.add(egui::Button::new("Продолжить").min_size(egui::vec2(150.0, 36.0))).clicked() {
+                if ui.add(egui::Button::new(RichText::new("Продолжить").font(crate::appearance::bold(15.0)).color(p.on_lime)).fill(p.lime).corner_radius(22).min_size(egui::vec2(160.0, 44.0))).clicked() {
                     if self.permissions.confirm() {
                         self.ready = false;
                         self.guidance.point_to(self.next_required_field());

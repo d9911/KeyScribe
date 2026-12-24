@@ -1,0 +1,9 @@
+# The same line endings everywhere: tests compare the sample texts character by character.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.gif binary
+*.ttf binary
+*.icns binary
+*.ico binary

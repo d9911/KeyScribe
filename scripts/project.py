@@ -1,8 +1,11 @@
-"""Native Rust desktop packages. Local builds only; no Git or remote operations."""
+"""Desktop packages for macOS, Windows and Ubuntu. Local builds only; no Git or uploads."""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import hashlib
+import io
 import json
 import os
 import platform
@@ -12,15 +15,22 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
+import time
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
+
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / "packaging/app.json").read_text())
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text())["package"]
 NAME, BIN, VERSION = CONFIG["name"], CONFIG["binary"], PACKAGE["version"]
-DIST, BUILD = ROOT / "dist", ROOT / "build"
+# A container mounts the sources read-only and collects its result in another folder.
+OUTPUT = Path(os.environ.get("KEYSCRIBE_OUTPUT", ROOT))
+DIST, BUILD = OUTPUT / "dist", OUTPUT / "build"
+HOST = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+MINGW = "x86_64-w64-mingw32-"
 TOOLS = BUILD / "package-tools"
 TOOL_PYTHON = TOOLS / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CARGO = os.environ.get("CARGO", "cargo")
@@ -28,6 +38,37 @@ CARGO = os.environ.get("CARGO", "cargo")
 
 def run(*args: str | Path, **options: Any) -> subprocess.CompletedProcess[Any]:
     return subprocess.run([str(a) for a in args], cwd=ROOT, check=True, **options)
+
+
+def quietly(*args: str | Path) -> None:
+    """Hide the output of a successful tool; a failure prints all of it in main()."""
+    run(*args, capture_output=True, text=True)
+
+
+@contextlib.contextmanager
+def without_hdiutil_notice() -> Iterator[None]:
+    """dmgbuild still calls hdiutil, and macOS 26 reports every call as deprecated.
+
+    Only these notices are dropped, any other message is printed.
+    """
+    sys.stderr.flush()
+    saved = os.dup(2)
+    with tempfile.TemporaryFile() as captured:
+        os.dup2(captured.fileno(), 2)
+        try:
+            yield
+        finally:
+            sys.stderr.flush()
+            os.dup2(saved, 2)
+            os.close(saved)
+            captured.seek(0)
+            for line in captured.read().decode(errors="replace").splitlines():
+                if not ("hdiutil: WARNING:" in line and "is deprecated" in line):
+                    print(line, file=sys.stderr)
+
+
+def step(number: int, title: str) -> None:
+    print(f"\n[{number}/4] {title}", flush=True)
 
 
 def host_target() -> str:
@@ -46,58 +87,73 @@ def host_target() -> str:
     return str(host)
 
 
-def inno() -> str | None:
-    result = os.environ.get("ISCC") or shutil.which("ISCC") or shutil.which("ISCC.exe")
-    if result:
+def package_targets(system: str) -> list[str]:
+    if system == "macos":
+        # One application for Apple silicon and Intel.
+        return ["aarch64-apple-darwin", "x86_64-apple-darwin"]
+    if system == "windows" and HOST != "windows":
+        return [str(CONFIG["windows_cross_target"])]
+    return [host_target()]
+
+
+def makensis() -> str | None:
+    result = shutil.which("makensis")
+    if result or HOST != "windows":
         return result
-    for variable in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
-        for suffix in ("Inno Setup 6/ISCC.exe", "Programs/Inno Setup 6/ISCC.exe"):
-            candidate = Path(os.environ.get(variable, "")) / suffix
-            if candidate.is_file():
-                return str(candidate)
+    for variable in ("ProgramFiles(x86)", "ProgramFiles"):
+        candidate = Path(os.environ.get(variable, "")) / "NSIS/makensis.exe"
+        if candidate.is_file():
+            return str(candidate)
     return None
 
 
 def inspector() -> str | None:
-    for name in ("dumpbin.exe", "llvm-objdump.exe", "objdump.exe", "objdump"):
-        result = shutil.which(name)
-        if result:
-            return result
-    return None
+    names = ("dumpbin.exe", "llvm-objdump.exe", "objdump.exe", MINGW + "objdump")
+    return next(filter(None, map(shutil.which, names)), None)
 
 
-def doctor() -> int:
+def mac_tools_ready() -> bool:
+    return (
+        TOOL_PYTHON.is_file()
+        and not subprocess.run(
+            [str(TOOL_PYTHON), "-c", "import dmgbuild; from PIL import Image"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        ).returncode
+    )
+
+
+def doctor(system: str = HOST) -> int:
     print(f"{NAME} {VERSION} | {platform.system()} / {platform.machine()}", flush=True)
     missing = [name for name in (CARGO, "rustc", "rustup") if not shutil.which(name)]
     if not missing:
         print(run("rustc", "--version", capture_output=True, text=True).stdout.strip())
-        print("Target:", host_target())
-    if sys.platform == "darwin":
+        print("Target:", " + ".join(package_targets(system)))
+    if system == "macos":
         missing.extend(
             name
-            for name in ("codesign", "hdiutil", "otool", "install_name_tool", "ditto")
+            for name in (
+                "codesign",
+                "hdiutil",
+                "otool",
+                "install_name_tool",
+                "ditto",
+                "lipo",
+            )
             if not shutil.which(name)
         )
-        if not TOOL_PYTHON.exists():
+        if not mac_tools_ready():
             missing.append("project DMG tools: run setup")
-        else:
-            result = subprocess.run(
-                [str(TOOL_PYTHON), "-c", "import dmgbuild; from PIL import Image"],
-                cwd=ROOT,
-                capture_output=True,
-                check=False,
-            )
-            if result.returncode:
-                missing.append("DMG Python dependencies: run setup")
-    elif sys.platform == "win32":
-        if not inno():
-            missing.append("Inno Setup 6.3+ (ISCC.exe)")
+    elif system == "windows":
+        if not makensis():
+            missing.append("NSIS (makensis)")
         if not inspector():
-            missing.append("dumpbin.exe or objdump.exe for runtime DLL inspection")
+            missing.append("dumpbin.exe or objdump for runtime DLL inspection")
         required = (
-            ("gcc", "make", "m4", "windres")
-            if "gnu" in CONFIG["windows_target"]
-            else ("cl.exe", "rc.exe")
+            ("cl.exe", "rc.exe")
+            if HOST == "windows"
+            else (MINGW + "gcc", MINGW + "windres")
         )
         missing.extend(name for name in required if not shutil.which(name))
     elif sys.platform.startswith("linux"):
@@ -126,13 +182,10 @@ def doctor() -> int:
         missing.append("native macOS, Windows or Ubuntu host")
     for item in missing:
         print("MISSING:", item)
-    print(
-        "Read-only diagnostics. No system packages, services, permissions or credentials changed."
-    )
     return int(bool(missing))
 
 
-def setup() -> None:
+def setup(system: str = HOST) -> None:
     if sys.platform == "darwin":
         if BUILD.is_symlink():
             raise ValueError("build must not be a symlink")
@@ -147,7 +200,7 @@ def setup() -> None:
             "-r",
             ROOT / "scripts/requirements-package.txt",
         )
-    run("rustup", "target", "add", host_target())
+    run("rustup", "target", "add", *package_targets(system))
     run("rustup", "component", "add", "rustfmt", "clippy")
     print(
         "Project tools prepared. Native compiler/system packages are diagnosed by doctor."
@@ -197,9 +250,10 @@ def compile_release(target: str) -> tuple[dict[str, Path], set[str]]:
     binaries = [BIN, *CONFIG.get("cli_binaries", [])]
     for binary in binaries:
         args.extend(["--bin", binary])
-    result = run(*args, env=environment, capture_output=True, text=True)
-    if result.stderr:
-        print(result.stderr, file=sys.stderr, end="")
+    # Cargo writes its progress to stderr, which goes straight to the terminal.
+    environment.setdefault("CARGO_TERM_PROGRESS_WHEN", "always")
+    environment.setdefault("CARGO_TERM_PROGRESS_WIDTH", "80")
+    result = run(*args, env=environment, stdout=subprocess.PIPE, text=True)
     artifacts: dict[str, Path] = {}
     packages: set[str] = set()
     for line in result.stdout.splitlines():
@@ -225,7 +279,8 @@ def compile_release(target: str) -> tuple[dict[str, Path], set[str]]:
 def public_resources(destination: Path, packages: set[str]) -> None:
     destination.mkdir(parents=True, exist_ok=True)
     for source in [
-        *ROOT.glob("README*.md"),
+        ROOT / "README.md",
+        *(ROOT / "docs").glob("README.*.md"),
         ROOT / "LICENSE",
         *(ROOT / name for name in CONFIG.get("resources", [])),
     ]:
@@ -273,8 +328,11 @@ def mac_libraries(app: Path, binaries: list[Path]) -> None:
         seen.add(binary)
         dependencies = run(
             "otool", "-L", binary, capture_output=True, text=True
-        ).stdout.splitlines()[1:]
+        ).stdout.splitlines()
         for line in dependencies:
+            # Headers name the file itself, once for each processor.
+            if not line.startswith("\t"):
+                continue
             dependency = line.strip().split(" (", 1)[0]
             if dependency.startswith(
                 (
@@ -319,13 +377,70 @@ def mac_libraries(app: Path, binaries: list[Path]) -> None:
             )
 
 
+def dmg_background(folder: Path) -> Path:
+    """Draw the disk image window for normal and Retina screens; dmgbuild joins the pair."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    fonts = ROOT / "assets/fonts"
+    top, bottom, ink, muted, lime = (
+        (214, 238, 227),
+        (243, 248, 245),
+        "#143027",
+        "#52695f",
+        "#d6f56a",
+    )
+    for scale in (1, 2):
+        # Everything is drawn four times larger and reduced, so curves stay smooth.
+        zoom = scale * 4
+        width, height = 680 * zoom, 440 * zoom
+        gradient = Image.new("RGB", (1, 256))
+        for row in range(256):
+            gradient.putpixel(
+                (0, row),
+                tuple(round(a + (b - a) * row / 255) for a, b in zip(top, bottom)),
+            )
+        image = gradient.resize((width, height), Image.Resampling.BICUBIC)
+        draw = ImageDraw.Draw(image)
+
+        def text(y: int, line: str, size: int, font: str, color: str) -> None:
+            face = ImageFont.truetype(str(fonts / font), size * zoom)
+            draw.text((width / 2, y * zoom), line, font=face, fill=color, anchor="mm")
+
+        text(52, f"{NAME} {VERSION}", 30, "Onest-SemiBold.ttf", ink)
+        text(88, "Drag Keyscribe to Applications", 15, "Onest-Regular.ttf", muted)
+        # A lime key with an arrow points from the application to the folder.
+        box = (300, 192, 380, 252)
+        draw.rounded_rectangle(
+            [value * zoom for value in (box[0], box[1] + 5, box[2], box[3] + 5)],
+            16 * zoom,
+            fill="#a9c94a",
+        )
+        draw.rounded_rectangle([value * zoom for value in box], 16 * zoom, fill=lime)
+        points = [(322, 222), (357, 222), (345, 210), (357, 222), (345, 234)]
+        draw.line(
+            [(x * zoom, y * zoom) for x, y in points],
+            fill="#182e10",
+            width=4 * zoom,
+            joint="curve",
+        )
+        text(
+            392,
+            "Перетащи Keyscribe в Applications и открой оттуда",
+            13,
+            "Onest-Regular.ttf",
+            muted,
+        )
+        image = image.resize((680 * scale, 440 * scale), Image.Resampling.LANCZOS)
+        name = "background.png" if scale == 1 else "background@2x.png"
+        image.save(folder / name, dpi=(72 * scale, 72 * scale))
+    return folder / "background.png"
+
+
 def mac_package(
     stage: Path, artifacts: dict[str, Path], packages: set[str], label: str
 ) -> tuple[Path, list[Path]]:
     from dmgbuild import build_dmg
-    from PIL import Image, ImageDraw, ImageFont
 
-    label = "arm64" if label == "aarch64" else label
     app = stage / f"{NAME}.app"
     executables = app / "Contents/MacOS"
     resources = app / "Contents/Resources"
@@ -339,65 +454,57 @@ def mac_package(
     shutil.copyfile(ROOT / CONFIG["mac_icon"], resources / plist["CFBundleIconFile"])
     mac_libraries(app, [executables / name for name in artifacts])
     identity = os.environ.get(CONFIG["signing_variable"], "-")
-    run("codesign", "--force", "--deep", "--sign", identity, app)
-    run("codesign", "--verify", "--deep", "--strict", app)
-    background = stage / "background.png"
-    image = Image.new("RGB", (760, 480), "#f5f0e3")
-    draw = ImageDraw.Draw(image)
-    draw.text((42, 36), NAME, font=ImageFont.load_default(size=42), fill="#173e34")
-    draw.text(
-        (44, 94),
-        f"Version {VERSION} | Drag the app to Applications",
-        font=ImageFont.load_default(size=19),
-        fill="#285d49",
-    )
-    draw.line((325, 265, 435, 265), fill="#285d49", width=4)
-    draw.line((419, 251, 435, 265, 419, 279), fill="#285d49", width=4)
-    image.save(background)
+    quietly("codesign", "--force", "--deep", "--sign", identity, app)
+    quietly("codesign", "--verify", "--deep", "--strict", app)
+    background = dmg_background(stage)
     dmg = stage / f"{NAME}-{VERSION}-macos-{label}.dmg"
 
     def verify_copy(mount_point: str, _options: Any) -> None:
-        run("codesign", "--verify", "--deep", "--strict", Path(mount_point) / app.name)
+        quietly(
+            "codesign", "--verify", "--deep", "--strict", Path(mount_point) / app.name
+        )
 
-    build_dmg(
-        str(dmg),
-        NAME,
-        settings={
-            "files": [str(app)],
-            "symlinks": {"Applications": "/Applications"},
-            "icon": str(ROOT / CONFIG["mac_icon"]),
-            "background": str(background),
-            "window_rect": ((180, 180), (760, 480)),
-            "icon_locations": {app.name: (208, 268), "Applications": (552, 268)},
-            "icon_size": 100,
-            "text_size": 14,
-            "default_view": "icon-view",
-            "format": "UDZO",
-            "show_toolbar": False,
-            "show_status_bar": False,
-            "show_sidebar": False,
-            "include_icon_view_settings": True,
-            "create_hook": verify_copy,
-        },
-    )
-    run("hdiutil", "verify", dmg)
+    with without_hdiutil_notice():
+        build_dmg(
+            str(dmg),
+            NAME,
+            settings={
+                "files": [str(app)],
+                "symlinks": {"Applications": "/Applications"},
+                "icon": str(ROOT / CONFIG["mac_icon"]),
+                "background": str(background),
+                "window_rect": ((180, 180), (680, 440)),
+                "icon_locations": {app.name: (180, 222), "Applications": (500, 222)},
+                "icon_size": 112,
+                "text_size": 14,
+                "default_view": "icon-view",
+                "format": "UDZO",
+                "show_toolbar": False,
+                "show_status_bar": False,
+                "show_sidebar": False,
+                "include_icon_view_settings": True,
+                "create_hook": verify_copy,
+            },
+        )
+    quietly("hdiutil", "verify", dmg)
+    print("Signature and disk image verified")
     archive = stage / f"{NAME}-macos-{label}.zip"
     run("ditto", "-c", "-k", "--norsrc", "--keepParent", app, archive)
     return app, [dmg, archive]
 
 
 def windows_libraries(bundle: Path) -> None:
+    """Every DLL must belong to Windows; compiler runtimes travel with the application."""
     tool = inspector()
     if not tool:
-        raise ValueError(
-            "A DLL dependency inspector is required; run from Developer PowerShell/MSYS2."
-        )
-    system = Path(os.environ["SystemRoot"]) / "System32"
-    search = [
-        bundle,
-        *(Path(part) for part in os.environ.get("PATH", "").split(os.pathsep)),
-        system,
-    ]
+        raise ValueError("A DLL dependency inspector is required, see doctor.")
+    runtimes = ("vcruntime", "msvcp", "libgcc", "libstdc", "libwinpthread")
+    search = [Path(part) for part in os.environ.get("PATH", "").split(os.pathsep)]
+    if HOST == "windows":
+        search.append(Path(os.environ["SystemRoot"]) / "System32")
+    else:
+        search.extend(Path("/usr/lib/gcc/x86_64-w64-mingw32").glob("*"))
+        search.append(Path("/usr/x86_64-w64-mingw32/lib"))
     pending = list(bundle.glob("*.exe"))
     seen: set[str] = set()
     while pending:
@@ -415,13 +522,7 @@ def windows_libraries(bundle: Path) -> None:
                 f"No DLL import table reported for {binary.name}; verify the inspector."
             )
         for dependency in dependencies:
-            lower = dependency.lower()
-            if lower.startswith(("api-ms-win-", "ext-ms-win-")):
-                continue
-            # VC runtime redistributables must travel with the package if present.
-            if (system / dependency).exists() and not lower.startswith(
-                ("vcruntime", "msvcp", "libgcc", "libstdc", "libwinpthread")
-            ):
+            if not dependency.lower().startswith(runtimes):
                 continue
             source = next(
                 (
@@ -441,6 +542,35 @@ def windows_libraries(bundle: Path) -> None:
                 pending.append(target)
 
 
+def nsis_files(bundle: Path) -> str:
+    """List every file, so the uninstaller never deletes a folder with foreign files."""
+
+    def quoted(path: Path) -> str:
+        return str(path).replace("/", "\\").replace("$", "$$")
+
+    install, remove = [], []
+    for folder in [bundle, *sorted(p for p in bundle.rglob("*") if p.is_dir())]:
+        inside = "$INSTDIR"
+        if folder != bundle:
+            inside += "\\" + quoted(folder.relative_to(bundle))
+        files = sorted(path for path in folder.iterdir() if path.is_file())
+        if files:
+            install.append(f'  SetOutPath "{inside}"')
+        for path in files:
+            source = quoted(path) if HOST == "windows" else str(path)
+            install.append(f'  File "{source}"')
+            remove.append(f'  Delete "{inside}\\{quoted(Path(path.name))}"')
+    folders = sorted((p for p in bundle.rglob("*") if p.is_dir()), reverse=True)
+    remove.extend(
+        f'  RMDir "$INSTDIR\\{quoted(folder.relative_to(bundle))}"'
+        for folder in folders
+    )
+    return "\n".join(
+        ["!macro INSTALL_FILES", *install, "!macroend"]
+        + ["!macro REMOVE_FILES", *remove, "!macroend", ""]
+    )
+
+
 def windows_package(
     stage: Path, artifacts: dict[str, Path], packages: set[str], label: str
 ) -> tuple[Path, list[Path]]:
@@ -451,28 +581,38 @@ def windows_package(
         shutil.copy2(source, bundle / filename)
     public_resources(bundle, packages)
     windows_libraries(bundle)
-    compiler = inno()
+    compiler = makensis()
     if not compiler:
-        raise ValueError("Inno Setup 6.3+ is required")
-    installer_name = f"{NAME}-{VERSION}-windows-{label}-setup"
-    run(
+        raise ValueError("NSIS is required")
+    installer = stage / f"{NAME}-{VERSION}-windows-{label}-setup.exe"
+    # The byte order mark tells NSIS that the text is UTF-8.
+    script = stage / "installer.nsi"
+    script.write_text(
+        f'!include "{stage / "files.nsh"}"\n'
+        + (ROOT / "packaging/installer.nsi").read_text(encoding="utf-8"),
+        encoding="utf-8-sig",
+    )
+    (stage / "files.nsh").write_text(nsis_files(bundle), encoding="utf-8-sig")
+    values = {
+        "APP_NAME": NAME,
+        "APP_ID": CONFIG["identifier"],
+        "VERSION": VERSION,
+        "EXE": CONFIG["windows_executable"],
+        "ICON": ROOT / CONFIG["windows_icon"],
+        "LICENSE": ROOT / "LICENSE",
+        "OUTPUT": installer,
+    }
+    quietly(
         compiler,
-        f"/DAppName={NAME}",
-        f"/DAppVersion={VERSION}",
-        f"/DAppId={CONFIG['identifier']}",
-        f"/DExeName={CONFIG['windows_executable']}",
-        f"/DAppArch={'arm64' if label == 'aarch64' else 'x64compatible'}",
-        f"/DProjectDir={ROOT}",
-        f"/DBundleDir={bundle}",
-        f"/DOutputDir={stage}",
-        f"/DOutputName={installer_name}",
-        f"/DIconFile={ROOT / CONFIG['windows_icon']}",
-        ROOT / "packaging/installer.iss",
+        "-V2",
+        "-WX",
+        *(f"-D{key}={value}" for key, value in values.items()),
+        script,
     )
     archive = Path(
         shutil.make_archive(str(stage / f"{NAME}-windows-x64"), "zip", bundle)
     )
-    return bundle, [stage / (installer_name + ".exe"), archive]
+    return bundle, [installer, archive]
 
 
 def linux_package(
@@ -553,8 +693,8 @@ exit 0
             entry.chmod(0o755)
         elif entry.is_file():
             entry.chmod(0o755 if entry.stat().st_mode & 0o111 else 0o644)
-    run("dpkg-deb", "--root-owner-group", "--build", deb, installer)
-    run("dpkg-deb", "--info", installer)
+    quietly("dpkg-deb", "--root-owner-group", "--build", deb, installer)
+    quietly("dpkg-deb", "--info", installer)
     return bundle, [installer]
 
 
@@ -605,16 +745,33 @@ def promote(
         raise
 
 
-def build() -> Path:
-    if doctor():
+def archive_previous(current: list[str]) -> None:
+    """Outdated packages leave dist, so an old installer is not opened by mistake."""
+    previous = DIST / "previous"
+    for package in list(DIST.iterdir()):
+        match = re.search(r"[-_](\d+\.\d+\.\d+)[-_].*\.(?:dmg|deb|exe)$", package.name)
+        outdated = match and match[1] != VERSION
+        if "macos" in "".join(current):
+            outdated = outdated or (
+                "macos" in package.name and package.name not in current
+            )
+        if outdated and package.is_file():
+            previous.mkdir(exist_ok=True)
+            package.replace(previous / package.name)
+            print("Older package moved:", previous / package.name)
+
+
+def build(system: str = HOST) -> Path:
+    step(1, "Checking the tools")
+    if doctor(system):
         raise ValueError("Resolve doctor diagnostics before building.")
     if BUILD.is_symlink() or DIST.is_symlink():
         raise ValueError("build/dist must be ordinary project directories")
     require_closed()
-    BUILD.mkdir(exist_ok=True)
-    DIST.mkdir(exist_ok=True)
-    target = host_target()
-    label = target.split("-", 1)[0]
+    BUILD.mkdir(parents=True, exist_ok=True)
+    DIST.mkdir(parents=True, exist_ok=True)
+    targets = package_targets(system)
+    label = "universal" if len(targets) > 1 else targets[0].split("-", 1)[0]
     with (BUILD / "package.lock").open("a+b") as lock:
         if os.name == "nt":
             msvcrt: Any = __import__("msvcrt")
@@ -626,23 +783,163 @@ def build() -> Path:
             import fcntl
 
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        artifacts, packages = compile_release(target)
+        step(2, "Compiling, the first time takes several minutes")
+        if system == "macos":
+            run("rustup", "target", "add", *targets)
+        builds = [compile_release(target) for target in targets]
+        artifacts, packages = builds[0][0], set().union(*(used for _, used in builds))
+        step(3, "Packing the application and the installer")
         with tempfile.TemporaryDirectory(prefix="package-", dir=BUILD) as directory:
             stage = Path(directory)
+            if len(builds) > 1:
+                (stage / "universal").mkdir()
+                for name in artifacts:
+                    joined = stage / "universal" / name
+                    sources = [files[name] for files, _ in builds]
+                    run("lipo", "-create", *sources, "-output", joined)
+                    artifacts[name] = joined
             packager = (
                 mac_package
-                if sys.platform == "darwin"
-                else windows_package if sys.platform == "win32" else linux_package
+                if system == "macos"
+                else windows_package if system == "windows" else linux_package
             )
             application, installers = packager(stage, artifacts, packages, label)
             if not installers or not all(path.is_file() for path in installers):
                 raise ValueError("Installer missing; previous output preserved")
-            promote(stage, application, installers, target)
+            step(4, "Moving the files to dist")
+            promote(stage, application, installers, " + ".join(targets))
+            archive_previous([installer.name for installer in installers])
             final = DIST / application.name
             print("Application:", final)
             for installer in installers:
                 print("Package:", DIST / installer.name)
             return DIST / installers[0].name
+
+
+def docker() -> str:
+    """Find Docker and, on macOS, start OrbStack when it is installed but closed."""
+    program = shutil.which("docker")
+    bundled = Path.home() / ".orbstack/bin/docker"
+    if not program and bundled.exists():
+        program = str(bundled)
+    if not program:
+        raise ValueError(
+            "Docker is needed for the other systems. On a Mac install OrbStack: https://orbstack.dev"
+        )
+
+    def ready() -> bool:
+        return not subprocess.run(
+            [program, "info"], capture_output=True, check=False
+        ).returncode
+
+    if not ready() and HOST == "macos" and Path("/Applications/OrbStack.app").exists():
+        print("Starting OrbStack...")
+        run("open", "-ga", "OrbStack")
+        for _ in range(60):
+            if ready():
+                break
+            time.sleep(1)
+    if not ready():
+        raise ValueError("Docker does not answer. Open OrbStack or Docker and repeat.")
+    return program
+
+
+def container_build(program: str, system: str, processor: str) -> list[Path]:
+    """Build one package in a container and copy the finished files to dist."""
+    image = f"keyscribe-build:{system}-{processor}"
+    name = f"{system}-{processor}"
+    output = BUILD / "containers" / name
+    output.mkdir(parents=True, exist_ok=True)
+    print("Preparing the tools, the first time takes several minutes", flush=True)
+    run(
+        *(program, "build", "--platform", f"linux/{processor}", "--target", system),
+        *("--build-arg", f"RUST={CONFIG['container_rust']}", "--tag", image),
+        *("--file", ROOT / "packaging/container/Dockerfile", ROOT / "scripts"),
+    )
+    run(
+        *(program, "run", "--rm", "--platform", f"linux/{processor}"),
+        *("--volume", f"{ROOT}:/src:ro", "--volume", f"{output}:/out"),
+        # Volumes keep compiled dependencies between the runs.
+        *("--volume", f"keyscribe-target-{name}:/target"),
+        *("--volume", f"keyscribe-crates-{processor}:/root/.cargo/registry"),
+        *("--env", "KEYSCRIBE_OUTPUT=/out", "--env", "CARGO_TARGET_DIR=/target"),
+        *("--env", "PYTHONDONTWRITEBYTECODE=1", "--env", "PYTHONUTF8=1"),
+        *("--workdir", "/out", image),
+        *("python3", "/src/scripts/project.py", "build", "--platform", system),
+    )
+    manifest = json.loads((output / "dist/package.json").read_text())
+    DIST.mkdir(exist_ok=True)
+    files = [DIST / file for file in manifest["installers"]]
+    if system == "linux" and not any(processor in file.name for file in files):
+        raise ValueError(f"Docker used another processor instead of {processor}")
+    for file in files:
+        shutil.copyfile(output / "dist" / file.name, file)
+    return files
+
+
+def build_everything() -> int:
+    """One start, packages for every system. A failure does not stop the others."""
+    DIST.mkdir(exist_ok=True)
+    results: list[tuple[str, str]] = []
+    failed = False
+
+    def attempt(title: str, work: Callable[[], list[str]]) -> None:
+        nonlocal failed
+        print(f"\n======== {title} ========", flush=True)
+        try:
+            results.append((title, ", ".join(work())))
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            failed = True
+            print(f"ERROR: {error}", file=sys.stderr)
+            results.append((title, "FAILED, the reason is above"))
+
+    def native() -> list[str]:
+        run(sys.executable, Path(__file__).resolve(), "build")
+        return list(json.loads((DIST / "package.json").read_text())["installers"])
+
+    if HOST == "macos":
+        attempt("macOS, Apple silicon and Intel", native)
+    else:
+        results.append(("macOS", "skipped: Apple tools exist only on a Mac"))
+    processors = ["arm64", "amd64"]
+    if platform.machine().lower() in ("x86_64", "amd64"):
+        processors.reverse()
+    jobs = [
+        ("Ubuntu, " + processors[0], "linux", processors[0]),
+        # The Windows compiler runs on any processor, the native one is faster.
+        ("Windows, x64", "windows", processors[0]),
+        ("Ubuntu, " + processors[1], "linux", processors[1]),
+    ]
+    try:
+        program = docker()
+    except ValueError as error:
+        failed = True
+        results.extend((title, str(error)) for title, _, _ in jobs)
+    else:
+        for title, system, processor in jobs:
+            attempt(
+                title,
+                lambda system=system, processor=processor: [
+                    file.name for file in container_build(program, system, processor)
+                ],
+            )
+    archive_previous([])
+    packages = sorted(
+        path
+        for path in DIST.iterdir()
+        if path.suffix in (".dmg", ".deb", ".exe", ".zip") and path.is_file()
+    )
+    (DIST / "SHA256SUMS.txt").write_text(
+        "".join(
+            f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n"
+            for path in packages
+        )
+    )
+    print("\n======== Result ========")
+    for title, result in results:
+        print(f"{title}: {result}")
+    print("Folder:", DIST)
+    return int(failed)
 
 
 def open_path(path: Path) -> None:
@@ -669,6 +966,10 @@ def run_release() -> None:
 
 
 def main() -> int:
+    # Behind a pipe Python would keep the text until the end; show every line at once.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(line_buffering=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
@@ -679,6 +980,7 @@ def main() -> int:
             "doctor",
             "setup",
             "dev",
+            "all",
             "build",
             "local",
             "run",
@@ -686,26 +988,25 @@ def main() -> int:
             "cli",
         ],
     )
-    parser.add_argument("--platform", choices=["macos", "windows", "linux"])
-    args = parser.parse_args()
-    actual = (
-        "macos"
-        if sys.platform == "darwin"
-        else "windows" if sys.platform == "win32" else "linux"
+    parser.add_argument(
+        "--platform", choices=["macos", "windows", "linux"], default=HOST
     )
-    if args.platform and args.platform != actual:
+    args = parser.parse_args()
+    cross = (HOST, args.platform) == ("linux", "windows")
+    if args.platform != HOST and not cross:
         raise ValueError(
-            f"Build {args.platform} packages on their native host; current host: {actual}"
+            f"Use the all action to build {args.platform} packages on {HOST}"
         )
     if args.action == "help":
         print(
-            f"{NAME}: make <action> / ./package.ps1 <action>\nVersion from Cargo.toml: {VERSION}\n"
+            f"{NAME}: ./build.command <action> / build.cmd <action> / make <action>\nVersion from Cargo.toml: {VERSION}\n"
         )
         for action, meaning in (
             ("doctor", "Read-only native tool diagnosis"),
             ("setup", "Prepare project packaging tools"),
             ("dev", "Existing Cargo development GUI"),
-            ("build", "Native release + installer + compatible archive"),
+            ("all", "Installers for macOS, Windows and Ubuntu"),
+            ("build", "Installer for the current system"),
             ("local", "Build and open installer for manual installation"),
             ("run", "Open existing release without rebuilding"),
             ("start", "Build and run release"),
@@ -715,10 +1016,12 @@ def main() -> int:
         print("Output:", DIST)
         return 0
     if args.action == "setup":
-        setup()
+        setup(args.platform)
         return 0
     if args.action == "doctor":
-        return doctor()
+        code = doctor(args.platform)
+        print("Read-only check: nothing was installed or changed.")
+        return code
     if args.action in ("dev", "cli"):
         binary = (
             BIN
@@ -728,14 +1031,17 @@ def main() -> int:
         if not binary:
             raise ValueError("This application has no separate CLI")
         return subprocess.call([CARGO, "run", "--locked", "--bin", binary], cwd=ROOT)
+    if args.action == "all":
+        return build_everything()
     if args.action in ("build", "local", "start"):
         if sys.platform == "darwin" and Path(sys.prefix) != TOOLS:
-            if not TOOL_PYTHON.is_file():
-                raise ValueError("Run setup first to prepare project-only DMG tools")
+            if not mac_tools_ready():
+                print("Preparing the project DMG tools once...", flush=True)
+                setup()
             return subprocess.call(
                 [str(TOOL_PYTHON), str(Path(__file__).resolve()), args.action], cwd=ROOT
             )
-        installer = build()
+        installer = build(args.platform)
         if args.action == "local":
             open_path(installer)
         elif args.action == "start":

@@ -138,7 +138,7 @@ impl App {
             let pulse = pulse_strength(elapsed);
             ui.painter().rect_stroke(
                 response.response.rect,
-                10,
+                16,
                 Stroke::new(
                     1.5 + pulse * 1.5,
                     ui.visuals()

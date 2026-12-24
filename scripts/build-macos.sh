@@ -1,4 +1,2 @@
 #!/bin/sh
-set -eu
-project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-exec "${PYTHON:-python3}" "$project_dir/scripts/project.py" build --platform macos
+exec "$(dirname "$0")/../build.command" all

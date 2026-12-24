@@ -7,12 +7,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return Ok(());
     }
-    if !env::var("HOST")?.contains("-windows-") {
-        println!("cargo:warning=Windows icon resource compilation is skipped on this host; build the final EXE on Windows with MSVC and Windows SDK.");
-        return Ok(());
+    let environment = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    let windows_host = env::var("HOST")?.contains("-windows-");
+    if windows_host && environment != "msvc" {
+        return Err("On Windows build for the x86_64-pc-windows-msvc target".into());
     }
-    if env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
-        return Err("Windows packaging requires the x86_64-pc-windows-msvc target".into());
+    if !windows_host && environment != "gnu" {
+        println!(
+            "cargo:warning=The icon is skipped: other systems build for x86_64-pc-windows-gnu."
+        );
+        return Ok(());
     }
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").ok_or("Missing manifest path")?);
     let out = PathBuf::from(env::var_os("OUT_DIR").ok_or("Missing build output path")?);
@@ -22,18 +26,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         root.join("assets/icons/keyscribe.ico"),
         out.join("keyscribe.ico"),
     )?;
-    let status = Command::new("rc.exe")
-        .current_dir(&out)
-        .args(["/nologo", "/fo", "keyscribe.res"])
-        .arg(root.join("packaging/windows/keyscribe.rc"))
-        .status()
-        .map_err(|error| format!("Cannot run Windows SDK rc.exe: {error}. Build from Developer PowerShell for Visual Studio with Windows SDK installed."))?;
+    let script = root.join("packaging/windows/keyscribe.rc");
+    let (tool, result) = if windows_host {
+        ("rc.exe", "keyscribe.res")
+    } else {
+        ("x86_64-w64-mingw32-windres", "keyscribe.o")
+    };
+    let mut command = Command::new(tool);
+    command.current_dir(&out);
+    if windows_host {
+        command.args(["/nologo", "/fo", result]).arg(script);
+    } else {
+        // Relative icon names are looked up in the include folder.
+        command
+            .args(["-I", ".", "-O", "coff", "-o", result, "-i"])
+            .arg(script);
+    }
+    let status = command.status().map_err(|error| {
+        format!("Cannot run {tool}: {error}. On Windows use Developer PowerShell for Visual Studio with the Windows SDK, on other systems install mingw-w64.")
+    })?;
     if !status.success() {
         return Err(format!("Windows icon resource compiler failed: {status}").into());
     }
     println!(
         "cargo:rustc-link-arg-bin=keyscribe={}",
-        out.join("keyscribe.res").display()
+        out.join(result).display()
     );
     Ok(())
 }

@@ -3,6 +3,7 @@
   "binary": "keyscribe",
   "identifier": "local.keyscribe.desktop",
   "windows_target": "x86_64-pc-windows-msvc",
+  "windows_cross_target": "x86_64-pc-windows-gnu",
   "windows_directory": "windows-x64",
   "windows_executable": "Keyscribe.exe",
   "linux_name": "keyscribe",
@@ -30,5 +31,6 @@
     "libgl1",
     "libegl1",
     "libfontconfig1"
-  ]
+  ],
+  "container_rust": "1.97.0"
 }

@@ -13,7 +13,10 @@ mod desktop;
 mod guidance;
 mod permissions;
 mod permissions_ui;
+mod sidebar;
+mod stage;
 mod typing_setup;
+mod update;
 mod workspace_ui;
 
 use automation_ui::{AutomationUi, Mode};
@@ -23,8 +26,9 @@ use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
 };
+use keyscribe::cycle::Step;
 use keyscribe::keyboard::{prepare_plan, Action, Layout};
-use keyscribe::shortcut::{CAPTURE_LABEL, STOP_LABEL};
+use keyscribe::shortcut::{Trigger, CAPTURE_LABEL, STOP_LABEL};
 use std::{
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -35,15 +39,33 @@ use std::{
 use typing_setup::TypingSetup;
 const STOP_HOTKEY_COUNT: usize = if cfg!(target_os = "linux") { 8 } else { 4 };
 
+/// With "Ctrl+Shift switches the layout" XKB turns the second modifier into a group switch,
+/// so Ctrl+Shift+F12 reaches the grab with a single modifier. These variants catch it.
+/// They are registered only during a run and do not take keys from other applications.
+fn run_only_stop_hotkeys() -> Vec<HotKey> {
+    if !cfg!(target_os = "linux") {
+        return Vec::new();
+    }
+    [Modifiers::CONTROL, Modifiers::SHIFT]
+        .into_iter()
+        .flat_map(|modifier| [Code::F12, Code::Pause].map(|code| HotKey::new(Some(modifier), code)))
+        .collect()
+}
+
 fn main() -> eframe::Result {
     let _installation_lock = installer_lock::acquire("local.keyscribe.desktop")
         .map_err(|error| eframe::Error::AppCreation(Box::new(error)))?;
     eframe::run_native(
         "Keyscribe",
         eframe::NativeOptions {
+            // macOS: the content continues under a transparent title bar.
+            // Other systems ignore these three settings.
             viewport: egui::ViewportBuilder::default()
+                .with_fullsize_content_view(true)
+                .with_titlebar_shown(false)
+                .with_title_shown(false)
                 .with_icon(appearance::app_icon())
-                .with_inner_size([1160.0, 860.0])
+                .with_inner_size([1240.0, 900.0])
                 .with_min_inner_size([800.0, 680.0]),
             ..Default::default()
         },
@@ -64,6 +86,9 @@ struct App {
     hold_ms: u64,
     switch_delay_ms: u64,
     ready: bool,
+    stage: stage::Stage,
+    design_prompt: sidebar::DesignPrompt,
+    updater: update::Updater,
     guidance: guidance::Guidance,
     cancel: Arc<AtomicBool>,
     focused: Arc<AtomicBool>,
@@ -76,6 +101,7 @@ struct App {
     capture_hotkey: HotKey,
     capture_error: Option<String>,
     stop_hotkeys: [HotKey; STOP_HOTKEY_COUNT],
+    run_hotkeys: Vec<HotKey>,
     hotkeys: Option<GlobalHotKeyManager>,
     hotkey_error: Option<String>,
 }
@@ -87,6 +113,7 @@ impl App {
         } else {
             appearance::Theme::Light
         };
+        appearance::install_fonts(&cc.egui_ctx);
         theme.apply(&cc.egui_ctx);
         let icon = appearance::app_icon();
         let brand_icon = cc.egui_ctx.load_texture(
@@ -118,7 +145,11 @@ impl App {
             #[cfg(target_os = "linux")]
             HotKey::new(Some(primary | extra | Modifiers::META), Code::Pause),
         ];
-        let stop_ids = stop_hotkeys.map(|hotkey| hotkey.id());
+        let stop_ids: Vec<u32> = stop_hotkeys
+            .into_iter()
+            .chain(run_only_stop_hotkeys())
+            .map(|hotkey| hotkey.id())
+            .collect();
         let capture_hotkey = HotKey::new(Some(primary), Code::F11);
         let capture_signal = Arc::new(AtomicBool::new(false));
         let callback_capture = Arc::clone(&capture_signal);
@@ -162,6 +193,9 @@ impl App {
             hold_ms: 25,
             switch_delay_ms: 400,
             ready: false,
+            stage: stage::Stage::default(),
+            design_prompt: sidebar::DesignPrompt::default(),
+            updater: update::Updater::default(),
             guidance: guidance::Guidance::default(),
             cancel,
             focused: Arc::new(AtomicBool::new(true)),
@@ -185,6 +219,7 @@ impl App {
             capture_hotkey,
             capture_error,
             stop_hotkeys,
+            run_hotkeys: Vec::new(),
             hotkeys,
             hotkey_error,
         }
@@ -269,6 +304,7 @@ impl App {
         self.automation.capture_target = None;
         self.automation.capture_deadline = None;
         self.cancel.store(false, Ordering::SeqCst);
+        self.register_run_hotkeys();
         match Session::start(
             job,
             Timing {
@@ -285,11 +321,34 @@ impl App {
                 self.status = "Проверка доступа к управлению…".into();
             }
             Err(error) => {
+                self.unregister_run_hotkeys();
                 self.status = format!("Не удалось запустить ввод: {error}");
                 self.ready = false;
                 if self.automation.mode != Mode::Mouse {
                     self.typing_setup.require_current_language();
                 }
+            }
+        }
+    }
+
+    fn register_run_hotkeys(&mut self) {
+        // A cycle that presses F12 itself must not stop on its own step.
+        let own_step = self.automation.mode == Mode::Cycle
+            && self.automation.cycle.steps.iter().any(|step| {
+                matches!(step, Step::Press(shortcut) if shortcut.trigger == Some(Trigger::Function(12)))
+            });
+        if let (Some(manager), false) = (&self.hotkeys, own_step) {
+            self.run_hotkeys = run_only_stop_hotkeys()
+                .into_iter()
+                .filter(|hotkey| manager.register(*hotkey).is_ok())
+                .collect();
+        }
+    }
+
+    fn unregister_run_hotkeys(&mut self) {
+        if let Some(manager) = &self.hotkeys {
+            for hotkey in self.run_hotkeys.drain(..) {
+                let _ = manager.unregister(hotkey);
             }
         }
     }
@@ -308,6 +367,7 @@ impl App {
         for status in session.receiver.try_iter() {
             match status {
                 Status::Countdown(seconds) => {
+                    self.stage.count_down(seconds);
                     self.status = format!("Начало через {seconds} с — выбери целевое окно")
                 }
                 Status::Switching(layout) => {
@@ -358,6 +418,7 @@ impl App {
             self.status = error;
         }
         if finished {
+            self.unregister_run_hotkeys();
             self.session = None;
             self.ready = false;
             if self.automation.mode != Mode::Mouse {
@@ -421,6 +482,7 @@ impl Drop for App {
         self.cancel.store(true, Ordering::SeqCst);
         // Release synthetic keys before unregistering the emergency shortcut.
         self.session.take();
+        self.unregister_run_hotkeys();
         if let Some(manager) = &self.hotkeys {
             let _ = manager.unregister(self.capture_hotkey);
             for hotkey in self.stop_hotkeys {
