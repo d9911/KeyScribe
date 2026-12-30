@@ -1,0 +1,356 @@
+{
+ "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit": {
+  "versions": [
+   "45.0.0",
+   "2022.44.149"
+  ],
+  "symbols": [
+   "_NSAccessibilityAnnouncementKey",
+   "_NSAccessibilityAnnouncementRequestedNotification",
+   "_NSAccessibilityBackgroundColorTextAttribute",
+   "_NSAccessibilityButtonRole",
+   "_NSAccessibilityCellRole",
+   "_NSAccessibilityCheckBoxRole",
+   "_NSAccessibilityColorWellRole",
+   "_NSAccessibilityComboBoxRole",
+   "_NSAccessibilityDialogSubrole",
+   "_NSAccessibilityFocusedUIElementChangedNotification",
+   "_NSAccessibilityFontFamilyKey",
+   "_NSAccessibilityFontSizeKey",
+   "_NSAccessibilityFontTextAttribute",
+   "_NSAccessibilityForegroundColorTextAttribute",
+   "_NSAccessibilityGroupRole",
+   "_NSAccessibilityImageRole",
+   "_NSAccessibilityIncrementorRole",
+   "_NSAccessibilityLanguageTextAttribute",
+   "_NSAccessibilityLevelIndicatorRole",
+   "_NSAccessibilityLinkRole",
+   "_NSAccessibilityListRole",
+   "_NSAccessibilityMenuBarRole",
+   "_NSAccessibilityMenuItemRole",
+   "_NSAccessibilityMenuRole",
+   "_NSAccessibilityOutlineRole",
+   "_NSAccessibilityOutlineRowSubrole",
+   "_NSAccessibilityPopUpButtonRole",
+   "_NSAccessibilityPostNotification",
+   "_NSAccessibilityPostNotificationWithUserInfo",
+   "_NSAccessibilityPriorityKey",
+   "_NSAccessibilityProgressIndicatorRole",
+   "_NSAccessibilityRadioButtonRole",
+   "_NSAccessibilityRadioGroupRole",
+   "_NSAccessibilityRowRole",
+   "_NSAccessibilityScrollBarRole",
+   "_NSAccessibilitySearchFieldSubrole",
+   "_NSAccessibilitySecureTextFieldSubrole",
+   "_NSAccessibilitySelectedRowsChangedNotification",
+   "_NSAccessibilitySelectedTextChangedNotification",
+   "_NSAccessibilitySliderRole",
+   "_NSAccessibilitySplitterRole",
+   "_NSAccessibilityStaticTextRole",
+   "_NSAccessibilityStrikethroughColorTextAttribute",
+   "_NSAccessibilityStrikethroughTextAttribute",
+   "_NSAccessibilitySwitchSubrole",
+   "_NSAccessibilityTabButtonSubrole",
+   "_NSAccessibilityTabGroupRole",
+   "_NSAccessibilityTableRole",
+   "_NSAccessibilityTableRowSubrole",
+   "_NSAccessibilityTextAlignmentAttribute",
+   "_NSAccessibilityTextAreaRole",
+   "_NSAccessibilityTextFieldRole",
+   "_NSAccessibilityTitleChangedNotification",
+   "_NSAccessibilityToggleSubrole",
+   "_NSAccessibilityToolbarRole",
+   "_NSAccessibilityUIElementDestroyedNotification",
+   "_NSAccessibilityUnderlineColorTextAttribute",
+   "_NSAccessibilityUnderlineTextAttribute",
+   "_NSAccessibilityUnknownRole",
+   "_NSAccessibilityUnknownSubrole",
+   "_NSAccessibilityValueChangedNotification",
+   "_NSAccessibilityWindowRole",
+   "_NSApp",
+   "_NSAppKitVersionNumber",
+   "_NSAppearanceNameAqua",
+   "_NSDeviceRGBColorSpace",
+   "_NSFilenamesPboardType",
+   "_NSPasteboardTypeString",
+   "_NSViewFrameDidChangeNotification"
+  ]
+ },
+ "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/ApplicationServices": {
+  "versions": [
+   "1.0.0",
+   "54.0.0"
+  ],
+  "symbols": [
+   "_AXIsProcessTrusted",
+   "_AXIsProcessTrustedWithOptions",
+   "_kAXTrustedCheckOptionPrompt"
+  ],
+  "reexports": [
+   "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+   "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices"
+  ]
+ },
+ "/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon": {
+  "versions": [
+   "2.0.0",
+   "164.0.0"
+  ],
+  "symbols": [
+   "_GetApplicationEventTarget",
+   "_GetEventKind",
+   "_GetEventParameter",
+   "_InstallEventHandler",
+   "_LMGetKbdType",
+   "_RegisterEventHotKey",
+   "_RemoveEventHandler",
+   "_TISCopyCurrentASCIICapableKeyboardLayoutInputSource",
+   "_TISCopyCurrentKeyboardInputSource",
+   "_TISCopyCurrentKeyboardLayoutInputSource",
+   "_TISGetInputSourceProperty",
+   "_UnregisterEventHotKey",
+   "_kTISPropertyUnicodeKeyLayoutData"
+  ]
+ },
+ "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync": {
+  "versions": [
+   "1.0.0",
+   "4.7.0"
+  ],
+  "symbols": [
+   "_CGDisplayCreateUUIDFromDisplayID",
+   "_CGDisplayGetDisplayIDFromUUID"
+  ]
+ },
+ "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation": {
+  "versions": [
+   "150.0.0",
+   "1775.118.101"
+  ],
+  "symbols": [
+   "_CFAbsoluteTimeGetCurrent",
+   "_CFArrayCreate",
+   "_CFArrayGetCount",
+   "_CFArrayGetValueAtIndex",
+   "_CFBundleCopyBundleURL",
+   "_CFBundleGetBundleWithIdentifier",
+   "_CFBundleGetFunctionPointerForName",
+   "_CFBundleGetInfoDictionary",
+   "_CFBundleGetMainBundle",
+   "_CFDataCreate",
+   "_CFDataGetBytePtr",
+   "_CFDateCreate",
+   "_CFDictionaryCreate",
+   "_CFDictionaryGetValueIfPresent",
+   "_CFErrorCopyDescription",
+   "_CFErrorGetCode",
+   "_CFGetTypeID",
+   "_CFLocaleCopyPreferredLanguages",
+   "_CFMachPortCreateRunLoopSource",
+   "_CFMachPortInvalidate",
+   "_CFRelease",
+   "_CFRetain",
+   "_CFRunLoopAddObserver",
+   "_CFRunLoopAddSource",
+   "_CFRunLoopAddTimer",
+   "_CFRunLoopGetMain",
+   "_CFRunLoopObserverCreate",
+   "_CFRunLoopPerformBlock",
+   "_CFRunLoopRemoveSource",
+   "_CFRunLoopSourceCreate",
+   "_CFRunLoopSourceSignal",
+   "_CFRunLoopTimerCreate",
+   "_CFRunLoopTimerInvalidate",
+   "_CFRunLoopTimerSetNextFireDate",
+   "_CFRunLoopWakeUp",
+   "_CFStringCreateWithBytes",
+   "_CFStringCreateWithBytesNoCopy",
+   "_CFStringGetBytes",
+   "_CFStringGetCStringPtr",
+   "_CFStringGetLength",
+   "_CFStringGetTypeID",
+   "_CFTimeZoneCopySystem",
+   "_CFTimeZoneGetName",
+   "_CFTimeZoneResetSystem",
+   "_CFURLGetFileSystemRepresentation",
+   "_CFUUIDGetUUIDBytes",
+   "_kCFAbsoluteTimeIntervalSince1970",
+   "_kCFAllocatorDefault",
+   "_kCFAllocatorNull",
+   "_kCFBooleanFalse",
+   "_kCFBooleanTrue",
+   "_kCFRunLoopCommonModes",
+   "_kCFRunLoopDefaultMode",
+   "_kCFTypeArrayCallBacks",
+   "_kCFTypeDictionaryKeyCallBacks",
+   "_kCFTypeDictionaryValueCallBacks"
+  ]
+ },
+ "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics": {
+  "versions": [
+   "64.0.0",
+   "1463.4.2"
+  ],
+  "symbols": [
+   "_CGAcquireDisplayFadeReservation",
+   "_CGAssociateMouseAndMouseCursorPosition",
+   "_CGColorSpaceCreateDeviceRGB",
+   "_CGDataProviderCreateWithData",
+   "_CGDisplayBounds",
+   "_CGDisplayCapture",
+   "_CGDisplayCopyDisplayMode",
+   "_CGDisplayFade",
+   "_CGDisplayModeGetRefreshRate",
+   "_CGDisplayModeRelease",
+   "_CGDisplayModeRetain",
+   "_CGDisplayModelNumber",
+   "_CGDisplayPixelsHigh",
+   "_CGDisplayPixelsWide",
+   "_CGDisplayRelease",
+   "_CGDisplaySetDisplayMode",
+   "_CGEventCreateKeyboardEvent",
+   "_CGEventCreateMouseEvent",
+   "_CGEventCreateScrollWheelEvent2",
+   "_CGEventPost",
+   "_CGEventSetFlags",
+   "_CGEventSetIntegerValueField",
+   "_CGEventSourceCreate",
+   "_CGEventTapCreate",
+   "_CGEventTapEnable",
+   "_CGGetActiveDisplayList",
+   "_CGImageCreate",
+   "_CGMainDisplayID",
+   "_CGReleaseDisplayFadeReservation",
+   "_CGRestorePermanentDisplayConfiguration",
+   "_CGSMainConnectionID",
+   "_CGSSetWindowBackgroundBlurRadius",
+   "_CGShieldingWindowLevel",
+   "_CGWarpMouseCursorPosition"
+  ]
+ },
+ "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices": {
+  "versions": [
+   "1.0.0",
+   "1122.33.0"
+  ],
+  "symbols": [
+   "_LSRegisterURL",
+   "_UCKeyTranslate"
+  ]
+ },
+ "/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText": {
+  "versions": [
+   "1.0.0",
+   "1.0.0"
+  ],
+  "symbols": []
+ },
+ "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo": {
+  "versions": [
+   "1.2.0",
+   "1.5.0"
+  ],
+  "symbols": [
+   "_CVDisplayLinkCreateWithCGDisplay",
+   "_CVDisplayLinkGetNominalOutputVideoRefreshPeriod",
+   "_CVDisplayLinkRelease"
+  ]
+ },
+ "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation": {
+  "versions": [
+   "300.0.0",
+   "1775.118.101"
+  ],
+  "symbols": [
+   "_NSKeyValueChangeNewKey",
+   "_NSKeyValueChangeOldKey"
+  ]
+ },
+ "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit": {
+  "versions": [
+   "1.0.0",
+   "275.0.0"
+  ],
+  "symbols": []
+ },
+ "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL": {
+  "versions": [
+   "1.0.0",
+   "1.0.0"
+  ],
+  "symbols": [
+   "_CGLErrorString",
+   "_CGLSetParameter"
+  ]
+ },
+ "/System/Library/Frameworks/Security.framework/Versions/A/Security": {
+  "versions": [
+   "1.0.0",
+   "60158.100.133"
+  ],
+  "symbols": [
+   "_SecCertificateCopySubjectSummary",
+   "_SecCertificateCreateWithData",
+   "_SecCopyErrorMessageString",
+   "_SecPolicyCreateSSL",
+   "_SecTrustCreateWithCertificates",
+   "_SecTrustEvaluateWithError",
+   "_SecTrustSetAnchorCertificates",
+   "_SecTrustSetAnchorCertificatesOnly",
+   "_SecTrustSetOCSPResponse",
+   "_SecTrustSetVerifyDate"
+  ]
+ },
+ "/usr/lib/libiconv.2.dylib": {
+  "versions": [
+   "7.0.0",
+   "7.0.0"
+  ],
+  "symbols": []
+ },
+ "/usr/lib/libobjc.A.dylib": {
+  "versions": [
+   "1.0.0",
+   "228.0.0"
+  ],
+  "symbols": [
+   "_class_addIvar",
+   "_class_addMethod",
+   "_class_addProtocol",
+   "_class_getInstanceMethod",
+   "_class_getInstanceVariable",
+   "_class_getName",
+   "_class_getSuperclass",
+   "_class_isMetaClass",
+   "_ivar_getOffset",
+   "_method_getImplementation",
+   "_method_setImplementation",
+   "_objc_alloc",
+   "_objc_allocateClassPair",
+   "_objc_autoreleasePoolPop",
+   "_objc_autoreleasePoolPush",
+   "_objc_autoreleaseReturnValue",
+   "_objc_copyWeak",
+   "_objc_destroyWeak",
+   "_objc_disposeClassPair",
+   "_objc_getAssociatedObject",
+   "_objc_getClass",
+   "_objc_getProtocol",
+   "_objc_initWeak",
+   "_objc_loadWeakRetained",
+   "_objc_msgSend",
+   "_objc_msgSendSuper",
+   "_objc_msgSend_stret",
+   "_objc_registerClassPair",
+   "_objc_release",
+   "_objc_retain",
+   "_objc_retainAutoreleasedReturnValue",
+   "_objc_setAssociatedObject",
+   "_object_getClass",
+   "_object_setClass",
+   "_protocol_getName",
+   "_sel_getName",
+   "_sel_registerName"
+  ]
+ }
+}

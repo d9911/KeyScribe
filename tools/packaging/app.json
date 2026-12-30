@@ -34,15 +34,9 @@
   ],
   "linux_build_tools": [
     "pkg-config",
-    "dpkg-deb",
-    "dpkg-shlibdeps",
-    "dpkg",
     "cc",
     "xdg-open",
-    "rpmbuild",
-    "bsdtar",
-    "zstd",
-    "mksquashfs"
+    "zstd"
   ],
   "linux_libraries": [
     "libX11.so.6",
@@ -64,6 +58,5 @@
     "libxkbcommon",
     "libxkbcommon-x11",
     "libglvnd"
-  ],
-  "container_rust": "1.97.0"
+  ]
 }

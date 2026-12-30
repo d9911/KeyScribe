@@ -9,10 +9,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let environment = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let windows_host = env::var("HOST")?.contains("-windows-");
-    if windows_host && environment != "msvc" {
+    // tools/builder/cross.py compiles for every system with Zig.
+    println!("cargo:rerun-if-env-changed=KEYSCRIBE_ZIG");
+    let zig = env::var("KEYSCRIBE_ZIG").ok();
+    if zig.is_none() && windows_host && environment != "msvc" {
         return Err("On Windows build for the x86_64-pc-windows-msvc target".into());
     }
-    if !windows_host && environment != "gnu" {
+    if zig.is_none() && !windows_host && environment != "gnu" {
         println!(
             "cargo:warning=The icon is skipped: other systems build for x86_64-pc-windows-gnu."
         );
@@ -27,14 +30,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         out.join("keyscribe.ico"),
     )?;
     let script = root.join("assets/windows/keyscribe.rc");
-    let (tool, result) = if windows_host {
+    let (tool, result) = if let Some(zig) = &zig {
+        (zig.as_str(), "keyscribe.res")
+    } else if windows_host {
         ("rc.exe", "keyscribe.res")
     } else {
         ("x86_64-w64-mingw32-windres", "keyscribe.o")
     };
     let mut command = Command::new(tool);
     command.current_dir(&out);
-    if windows_host {
+    if zig.is_some() {
+        command.args(["rc", "--"]).arg(script).arg(result);
+    } else if windows_host {
         command.args(["/nologo", "/fo", result]).arg(script);
     } else {
         // Relative icon names are looked up in the include folder.

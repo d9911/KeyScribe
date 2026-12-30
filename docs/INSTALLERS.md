@@ -8,27 +8,26 @@
 
 ## Все системы сразу
 
-Двойной щелчок по `command/BuildAll.cmd` в Windows или `command/BuildAll.command` на Mac. На Linux:
-`sh command/BuildAll.command`. Файлы появятся в `build/`:
+Двойной щелчок по `command/Build.cmd` в Windows или `command/Build.command` на Mac. На Linux:
+`sh command/Build.command`. В `build/` появятся все 22 файла выпуска, `SHA256SUMS.txt` и `DOWNLOADS.md`.
 
-| Файлы | Система | Где собирается |
-| --- | --- | --- |
-| `.deb`, `.rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz` | Linux x86_64 и ARM64 | в контейнерах Ubuntu 22.04 |
-| `windows-x86_64`: `-setup.exe`, `.exe`, `-portable.zip` | Windows x64 | в контейнере Ubuntu 24.04, MinGW и NSIS |
-| `windows-arm64`: те же три файла | Windows ARM64 | только в Windows, Visual Studio |
-| `macos-universal`, `macos-arm64`, `macos-x86_64`: `.dmg` и `.zip` | macOS | только на Mac |
-| `SHA256SUMS.txt`, `DOWNLOADS.md` | контрольные суммы и текст выпуска | |
+| Файлы | Система |
+| --- | --- |
+| `windows-x86_64`, `windows-arm64`: `-setup.exe`, `.exe`, `-portable.zip` | Windows 10 и 11 |
+| `macos-universal`, `macos-arm64`, `macos-x86_64`: `.dmg` и `.zip` | macOS 11 и новее |
+| `linux-x86_64`, `linux-aarch64`: `.deb`, `.rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz` | Linux с glibc 2.35 и новее |
 
-Полный список из 22 файлов: `tools/release.py`. Все сразу собирает GitHub.
+Docker, Visual Studio и Mac не нужны. Программы для других систем компилирует Zig, он один раз
+скачивается в `app/target/packaging/cross` (около 110 МБ). В Windows скрипт сам находит Python, Rust и
+NSIS, а недостающее предлагает поставить через `winget`. Обычная версия Rust и `PATH` не меняются.
 
-Для контейнеров нужен Docker: в Windows Docker Desktop, на Mac подходит OrbStack, его скрипт откроет сам.
-Первый раз скачиваются образы и компиляторы, дальше они берутся из кеша. Описание образа:
-`tools/packaging/container/Dockerfile`. Ошибка в одной системе не останавливает остальные, итог выводится
-в конце. Пакеты прошлых версий переносятся в `build/previous/`, на Mac и Linux журнал лежит в
-`app/target/packaging/last-build.log`.
+Первая сборка идёт долго, следующие быстрее. Ошибка в одной системе не останавливает остальные, итог
+выводится в конце. Полный журнал: `build/logs/current.log`. Файлы прошлых версий переносятся в `build/previous/`.
 
-Освободить место: `docker volume ls -q | grep keyscribe- | xargs docker volume rm` и
-`docker images -q "keyscribe-build" | xargs docker rmi`.
+Как это устроено: `tools/builder/cross.py`. Для macOS линковщику нужны имена системных функций, они
+перечислены в `tools/packaging/macos/imports.json`. Если после обновления библиотек он сообщит
+`undefined symbol`, имя надо добавить туда. Подпись и образ DMG пишет `macos_image.py`, на самом Mac это
+делают программы Apple.
 
 ## Чтобы доступ macOS не слетал
 
@@ -42,9 +41,7 @@ macOS привязывает разрешение нажимать клавиш�
 ещё один раз. Сертификат действует только на этом Mac и не заменяет платный Developer ID. Установщики
 с GitHub подписываются без него. Удалить: «Связка ключей», найти `Keyscribe Local`.
 
-## Только этот компьютер
-
-`command/Build`: собрать и открыть установщик.
+## Отдельные команды
 
 | Команда       | Действие                                                               |
 | ------------- | ---------------------------------------------------------------------- |
@@ -52,13 +49,14 @@ macOS привязывает разрешение нажимать клавиш�
 | `make doctor` | Диагностика без установки пакетов, изменения разрешений или служб      |
 | `make setup`  | Проектные DMG-инструменты на Mac, нативный Rust target, rustfmt/Clippy |
 | `make dev`    | Прежний запуск через Cargo                                             |
-| `make build`  | Release, нативный установщик и совместимый ZIP на Mac/Windows          |
+| `make all`    | Файлы для всех систем                                                  |
+| `make build`  | Файлы только для этой системы её собственными программами              |
 | `make local`  | Собрать текущий код и открыть установщик для ручной установки          |
 | `make run`    | Запустить существующую release-копию без пересборки                    |
 | `make start`  | Собрать и открыть release-копию                                        |
 | `make check`  | Существующие fmt, Clippy и тесты                                       |
 
-Команду можно передать и туда: `sh command/Build.command doctor`, `command\Build.cmd run`.
+Команду можно передать и туда: `sh command/Build.command doctor`, `command\Build.cmd dev`.
 Все они вызывают один сборщик `tools/project.py`.
 
 Сборщик берёт путь EXE непосредственно из JSON-результата Cargo, поэтому учитывает
@@ -117,22 +115,22 @@ make local
 Разрешения Accessibility не сбрасываются сборщиком. После смены подписи/пути может
 потребоваться пользовательское подтверждение для новой копии в системных настройках.
 
-## Windows x64
+## Windows, сборка через Visual Studio
 
+Обычно это не нужно: `command\Build.cmd` обходится без Visual Studio. Так собирает файлы GitHub.
 Собирать в Developer PowerShell для Visual Studio с C++ Build Tools и Windows SDK,
-Rust MSVC target, Python 3.11+ и NSIS 3. Нужен `dumpbin.exe` либо `objdump.exe`
-для фактической проверки DLL.
+Rust MSVC target, Python 3.11+ и NSIS 3.
 
 ```powershell
-.\command\Build.cmd setup
-.\command\Build.cmd doctor
-.\command\Build.cmd local
+python tools\project.py setup
+python tools\project.py doctor
+python tools\project.py local
 ```
 
 Результаты: `build/windows-x64/Keyscribe.exe`, `build/Keyscribe-0.0.7-windows-x86_64-portable.zip`,
 `build/Keyscribe-0.0.7-windows-x86_64.exe`
-и `build/Keyscribe-0.0.7-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
-отсутствие необходимой библиотеки останавливает создание установщика.
+и `build/Keyscribe-0.0.7-windows-x86_64-setup.exe`. EXE, которому нужна
+посторонняя DLL, останавливает создание установщика.
 
 Для Windows ARM64 добавь `--arch arm64`: `python tools\project.py build --arch arm64`. Нужны компоненты
 Visual Studio для ARM64 и Clang (`clang-cl.exe` в `PATH`). На настоящем устройстве не проверено.
@@ -156,9 +154,9 @@ sudo apt install ./build/keyscribe_0.0.7_arm64.deb
 
 Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.0.7_amd64.deb`.
 `make build` создаёт сразу DEB, RPM, пакет Arch, AppImage и `.tar.gz`. Они работают с glibc не старше той,
-что на компьютере сборки, поэтому для выпуска собирай в контейнере или на GitHub.
+что на компьютере сборки, поэтому `make build` на новой системе для выпуска не подходит, а `command/Build` подходит.
 Приложение появляется в меню; `/usr/bin/keyscribe` запускает `/opt/keyscribe/keyscribe`.
-Runtime-зависимости из ELF вычисляются `dpkg-shlibdeps`; необходимые библиотеки GUI
+Нужная версия glibc читается из самой программы; необходимые библиотеки GUI
 указаны дополнительно для динамически загружаемых X11/OpenGL-компонентов.
 Нужен графический X11-сеанс с OpenGL-драйвером. GUI проверен с Mesa/Xvfb.
 Обновление и удаление отказываются менять работающую установленную копию, не завершая её.

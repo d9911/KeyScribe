@@ -1,12 +1,12 @@
 #!/bin/sh
 # The files in the command folder call it: unix.sh DEFAULT_ACTION [all|local|build|start|check|sign|dev|doctor]
-#   all    every system; Windows and Linux need Docker, for example OrbStack
+#   all    every system; the compilers for the others are downloaded once
 #   local  only this computer, then open the installer
 #   sign   macOS, once: a local certificate, so the access survives new builds
 cd "$(dirname "$0")/.." || exit 1
 default=$1
 shift
-PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.orbstack/bin:$PATH"
+PATH="$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 export PATH
 action=${1:-$default}
 work=app/target/packaging

@@ -11,17 +11,14 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
 PACKAGING = ROOT / "tools/packaging"
 CONFIG = json.loads((PACKAGING / "app.json").read_text("utf-8"))
 PACKAGE = tomllib.loads((APP / "Cargo.toml").read_text("utf-8"))["package"]
 NAME, BIN, VERSION = CONFIG["name"], CONFIG["binary"], PACKAGE["version"]
 # Finished files go to build, everything temporary stays next to the Cargo output.
-# A container mounts the sources read-only and collects its result in another folder.
-OUTPUT = os.environ.get("KEYSCRIBE_OUTPUT")
-DIST = Path(OUTPUT or ROOT) / "build"
-WORK = Path(OUTPUT) / "work" if OUTPUT else APP / "target/packaging"
+DIST, WORK = ROOT / "build", APP / "target/packaging"
 TOOLS = WORK / "tools"
 TOOL_PYTHON = TOOLS / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 CARGO = os.environ.get("CARGO", "cargo")
@@ -30,6 +27,11 @@ CARGO = os.environ.get("CARGO", "cargo")
 def run(*args: str | Path, **options: Any) -> subprocess.CompletedProcess[Any]:
     options.setdefault("cwd", APP)
     return subprocess.run([str(a) for a in args], check=True, **options)
+
+
+def quietly(*args: str | Path) -> None:
+    """Hide the output of a successful tool; a failure prints all of it in main()."""
+    run(*args, capture_output=True, text=True)
 
 
 def public_resources(destination: Path, packages: set[str]) -> None:
@@ -65,7 +67,9 @@ def third_party_licenses(notices: Path, packages: set[str]) -> None:
                     source.name.upper().startswith(word)
                     for word in ("LICENSE", "COPYING", "NOTICE")
                 ):
-                    output = notices / crate / source.relative_to(folder)
+                    # One level: disk images and Windows do not like deep folders.
+                    name = "-".join(source.relative_to(folder).parts)
+                    output = notices / crate / name
                     output.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(source, output)
     (notices / "cargo-packages.json").write_text(

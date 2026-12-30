@@ -1,3 +1,3 @@
 #!/bin/sh
-# Builds the files for this system and opens the installer.
-exec sh "$(dirname -- "$0")/../tools/unix.sh" local "$@"
+# Builds the files for Windows, macOS and Linux into build.
+exec sh "$(dirname -- "$0")/../tools/unix.sh" all "$@"

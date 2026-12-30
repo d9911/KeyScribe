@@ -53,3 +53,68 @@ jobs:
       - uses: actions/checkout@v7
       - name: Local links in the documentation
         run: python3 .github/scripts/check_links.py
+
+  build-on-windows:
+    # What a person does on a new Windows computer: opens command\Build.cmd and waits.
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Hide the compilers of this machine
+        shell: pwsh
+        run: |
+          foreach ($folder in 'C:\mingw64', 'C:\msys64', 'C:\Strawberry') {
+            if (Test-Path $folder) { Rename-Item $folder "$(Split-Path -Leaf $folder)-hidden" }
+          }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Build with the command for people
+        shell: cmd
+        run: call command\Build.cmd
+      - name: Open the window
+        shell: pwsh
+        run: |
+          $window = Start-Process (Get-Item build/*-windows-x86_64.exe) -PassThru
+          if ($window.WaitForExit(8000)) { throw "The window closed with code $($window.ExitCode)" }
+          $window.Kill()
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: build
+          path: |
+            build/*.*
+            build/logs
+          retention-days: 7
+
+  # The files for other systems that were made on Windows are tried on those systems.
+  linux-files:
+    needs: build-on-windows
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: x86_64, debian: amd64, os: ubuntu-24.04 }
+          - { label: aarch64, debian: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: build, path: files }
+      - name: Install the DEB, open the window, open the AppImage, remove the DEB
+        run: |
+          mkdir one
+          mv files/*-linux-${{ matrix.label }}.AppImage files/*_${{ matrix.debian }}.deb one
+          chmod +x one/*.AppImage
+          apt-get update -qq
+          apt-get install -y -qq desktop-file-utils
+          sh tools/tests/linux.sh one
+
+  macos-files:
+    needs: build-on-windows
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: build, path: files }
+      - name: Check the images and signatures, open the window
+        run: sh tools/tests/macos.sh files

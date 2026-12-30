@@ -14,7 +14,7 @@ import re
 import sys
 from pathlib import Path
 
-from common import NAME, ROOT, VERSION
+from builder.common import NAME, ROOT, VERSION
 
 SITE = "https://github.com/d9911/KeyScribe"
 INTEL, ARM = "Intel, AMD", "ARM64"
@@ -42,12 +42,25 @@ def files() -> list[tuple[str, str, str, str]]:
             ("macOS 11+", processor, f"{base}-macos-{label}.dmg", "disk image"),
             ("macOS 11+", processor, f"{base}-macos-{label}.zip", "archive"),
         ]
-    for processor, label, debian in ((INTEL, "x86_64", "amd64"), (ARM, "aarch64", "arm64")):
+    for processor, label, debian in (
+        (INTEL, "x86_64", "amd64"),
+        (ARM, "aarch64", "arm64"),
+    ):
         listed += [
-            ("Ubuntu, Debian, Mint", processor, f"{NAME.lower()}_{VERSION}_{debian}.deb", "package"),
+            (
+                "Ubuntu, Debian, Mint",
+                processor,
+                f"{NAME.lower()}_{VERSION}_{debian}.deb",
+                "package",
+            ),
             ("Fedora", processor, f"{base}-linux-{label}.rpm", "package"),
             ("Arch Linux", processor, f"{base}-linux-{label}.pkg.tar.zst", "package"),
-            ("Any Linux", processor, f"{base}-linux-{label}.AppImage", "one file, no installation"),
+            (
+                "Any Linux",
+                processor,
+                f"{base}-linux-{label}.AppImage",
+                "one file, no installation",
+            ),
             ("Any Linux", processor, f"{base}-linux-{label}.tar.gz", "archive"),
         ]
     return listed
@@ -55,7 +68,9 @@ def files() -> list[tuple[str, str, str, str]]:
 
 def changes() -> str:
     text = (ROOT / "docs/CHANGELOG.md").read_text("utf-8")
-    section = re.search(rf"^## {re.escape(VERSION)}\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+    section = re.search(
+        rf"^## {re.escape(VERSION)}\n(.*?)(?=^## |\Z)", text, re.M | re.S
+    )
     if not section or not section[1].strip():
         raise SystemExit(f"Describe {VERSION} in docs/CHANGELOG.md")
     return section[1].strip()

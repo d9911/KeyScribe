@@ -6,8 +6,8 @@ PYTHON ?= python
 else
 PYTHON ?= python3
 endif
-.PHONY: help doctor setup dev build local run start check test lint fmt fmt-check
-help doctor setup dev build local run start:
+.PHONY: help doctor setup dev all build local run start check test lint fmt fmt-check
+help doctor setup dev all build local run start:
 	"$(PYTHON)" tools/project.py $@
 check: fmt-check lint test
 test:

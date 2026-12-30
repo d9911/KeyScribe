@@ -1,4 +1,4 @@
 @echo off
-rem Builds the application and opens it.
+rem Opens the application, compiles it first if needed.
 call "%~dp0..\tools\windows.cmd" start %*
 exit /b %errorlevel%

@@ -9,6 +9,6 @@ apt-get install -y --no-install-recommends \
     libxkbcommon-dev libxkbcommon-x11-dev libxcb-xkb1 \
     libgl1-mesa-dev libegl1-mesa-dev libwayland-dev \
     libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
-    dpkg-dev rpm libarchive-tools zstd squashfs-tools xdg-utils desktop-file-utils
+    zstd xdg-utils desktop-file-utils
 # The packager needs Python 3.11; Ubuntu 22.04 has it under its own name.
 python3 -c 'import tomllib' 2>/dev/null || apt-get install -y --no-install-recommends python3.11
