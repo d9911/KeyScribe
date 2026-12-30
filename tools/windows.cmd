@@ -15,9 +15,23 @@ for /f "usebackq delims=" %%i in (`vswhere.exe -latest -products * -requires Mic
 popd
 if defined VS call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 :build
-python tools\project.py %ACTION%
+rem The Microsoft Store puts a fake python into PATH, so every candidate must really start.
+set "FOUND="
+for %%p in (python py) do call :try %%p
+for /d %%d in ("%APPDATA%\uv\python\cpython-3*" "%LOCALAPPDATA%\Programs\Python\Python3*" "%ProgramFiles%\Python3*") do call :try "%%~d\python.exe"
+if not defined FOUND echo Python 3.11 or newer is missing. Install it: winget install Python.Python.3.13
+if not defined FOUND set "STATUS=1"
+if not defined FOUND goto result
+"%FOUND%" tools\project.py %ACTION%
 set "STATUS=%ERRORLEVEL%"
+:result
 echo.
 if "%STATUS%"=="0" (echo Done. The files are in the build folder.) else (echo Failed. The reason is above.)
 if "%~2"=="" if not defined CI pause
 exit /b %STATUS%
+
+:try
+if defined FOUND exit /b
+%1 -c "import tomllib" >nul 2>nul
+if not errorlevel 1 set "FOUND=%~1"
+exit /b
