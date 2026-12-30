@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import unquote
 
 root = Path(__file__).resolve().parents[2]
-pages = [root / "README.md", *sorted((root / "docs").glob("*.md"))]
+pages = [root / "README.md", root / "command/README.md", *sorted((root / "docs").glob("*.md"))]
 errors = []
 for page in pages:
     text = re.sub(r"```.*?```", "", page.read_text(encoding="utf-8"), flags=re.S)

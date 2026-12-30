@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../assets/icons/keyscribe.svg" width="120" alt="">
+<img src="../app/assets/icons/keyscribe.svg" width="120" alt="">
 
 # Keyscribe
 
@@ -66,8 +66,9 @@
 | <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows%2010%2F11-0078D4?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6TTEyLjUgMkgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyek0xMi41IDEyLjVIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="EXE" src="https://img.shields.io/badge/EXE-0078D4?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6TTEyLjUgMkgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyek0xMi41IDEyLjVIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D&amp;logoColor=white"></a><br>`Keyscribe-…-windows-x86_64-setup.exe` | запусти файл; права администратора не нужны |
 | <img alt="macOS 11+" src="https://img.shields.io/badge/macOS%2011%2B-000000?style=for-the-badge&amp;logo=apple&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="DMG" src="https://img.shields.io/badge/DMG-555555?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a><br>`Keyscribe-…-macos-universal.dmg` | открой DMG и перетащи Keyscribe в «Программы» |
 | <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu%2024.04-E95420?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="DEB" src="https://img.shields.io/badge/DEB-A81D33?style=for-the-badge&amp;logo=debian&amp;logoColor=white"></a><br>`keyscribe_…_amd64.deb, …_arm64.deb` | <code>sudo apt install ./keyscribe_*.deb</code> |
+| Fedora, Arch и другие Linux | `Keyscribe-…-linux-….rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz` | <code>sudo dnf install ./Keyscribe-*.rpm</code> или <code>sudo pacman -U Keyscribe-*.pkg.tar.zst</code>; файлу AppImage разреши запуск и открой его |
 
-`amd64` подходит для Intel и AMD, `arm64` для ARM.
+`amd64` и `x86_64` для Intel и AMD, `arm64` и `aarch64` для ARM. На [странице выпуска](https://github.com/d9911/KeyScribe/releases/latest) есть ещё файлы для Windows на ARM, отдельные файлы для каждого вида Mac и файлы Windows без установки. Для Linux нужна glibc 2.35 или новее, например Ubuntu 22.04.
 
 <details>
 <summary><b>Первый запуск: предупреждения и доступ</b></summary>
@@ -112,13 +113,15 @@ flowchart LR
 
 ## Как получается выпуск
 
-Достаточно новой версии в `Cargo.toml` на ветке `master`. Остальное делает GitHub Actions, и одну версию он не выпускает дважды.
+Достаточно новой версии в `app/Cargo.toml` на ветке `master`. Остальное делает GitHub Actions, и одну версию он не выпускает дважды.
 
 ```mermaid
 flowchart LR
-  A["Новая версия в master"] --> B["Сборщик macOS"] --> E["универсальный DMG"]
-  A --> C["Сборщик Linux, MinGW и NSIS"] --> F["установщик EXE"]
-  A --> D["Сборщики Linux, Intel и ARM"] --> G["два пакета DEB"]
+  A["Новая версия в master"] --> B["Сборщик macOS"] --> E["DMG и ZIP: общий, Apple silicon, Intel"]
+  A --> C["Сборщик Linux, MinGW и NSIS"] --> F["установщик, EXE и ZIP"]
+  A --> D["Сборщики Linux, Intel и ARM"] --> G["DEB, RPM, Arch, AppImage, архив"]
+  A --> M["Сборщик Windows, MSVC"] --> N["то же для ARM64"]
+  N --> I
   F --> H["Установка и удаление в Windows"]
   E --> I["Контрольные суммы"]
   H --> I
@@ -139,45 +142,49 @@ make dev
 
 | | |
 |---|---|
-| `./build.command` | установщики для всех систем в `dist/`; Windows и Ubuntu собираются в Docker, например в [OrbStack](https://orbstack.dev) |
-| `./build.command local`, Windows: `build.cmd` | только установщик для этого компьютера |
+| `command/BuildAll` | файлы для всех систем в `build/`; Windows и Linux собираются в Docker, например в [OrbStack](https://orbstack.dev) |
+| `command/Build` | только файлы для этого компьютера |
 | `make dev` | запуск версии для разработки |
 | `make check` | форматирование, Clippy и тесты |
+
+`.cmd` для Windows, `.command` для macOS и Linux. Подробнее: [command](../command/README.md).
 
 ## Что внутри
 
 ```text
-src/keyboard.rs, shortcut.rs          клавиши каждой раскладки, сочетания
-src/playback.rs, desktop.rs           нажатие, остановка, отпускание
-src/cycle.rs, motion.rs               циклы и траектории мыши
-src/preview.rs, stage.rs, screen.rs   расчёт времени, клавиатура, маленький экран
-src/manual.rs                         инструкция с картинками
-src/update.rs                         обновления с GitHub
-src/*_ui.rs, sidebar.rs               окно приложения
-assets/                               данные 25 раскладок, шрифты, иконки
-packaging/                            пакеты для Windows, macOS и Ubuntu
-scripts/, build.command               сборка установщиков
-.github/                              проверки и выпуски
-samples/                              тексты для пробы
+app/src/keyboard.rs, shortcut.rs          клавиши каждой раскладки, сочетания
+app/src/playback.rs, desktop.rs           нажатие, остановка, отпускание
+app/src/cycle.rs, motion.rs               циклы и траектории мыши
+app/src/preview.rs, stage.rs, screen.rs   расчёт времени, клавиатура, маленький экран
+app/src/manual.rs                         инструкция с картинками
+app/src/update.rs                         обновления с GitHub
+app/src/*_ui.rs, sidebar.rs               окно приложения
+app/samples/                              тексты для пробы
+app/assets/                               данные 25 раскладок, шрифты, иконки
+command/                                  запуск вручную: сборка, проверка, открытие
+tools/                                    сборка пакетов
+docs/                                     инструкции, переводы, список изменений
+build/                                    готовые файлы, не в Git
+.github/                                  проверки и выпуски
 ```
 
 ## Технологии
 
 | Технология | Что делает здесь | Где |
 |---|---|---|
-| <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust%201.88%2B-000000?style=for-the-badge&amp;logo=rust&amp;logoColor=white"> | всё приложение, один файл без среды выполнения | [src](../src) |
-| <img alt="egui" src="https://img.shields.io/badge/egui-E8743B?style=for-the-badge"> | окно, которое приложение рисует само | [src/workspace_ui.rs](../src/workspace_ui.rs) |
-| <img alt="OpenGL" src="https://img.shields.io/badge/OpenGL-5586A4?style=for-the-badge&amp;logo=opengl&amp;logoColor=white"> | быстрая отрисовка интерфейса | [Cargo.toml](../Cargo.toml) |
-| <img alt="Enigo" src="https://img.shields.io/badge/Enigo-2D6CDF?style=for-the-badge"> | нажимает клавиши и двигает мышь во всех трёх системах | [src/desktop.rs](../src/desktop.rs) |
-| <img alt="global-hotkey" src="https://img.shields.io/badge/global--hotkey-B0413E?style=for-the-badge"> | аварийная остановка работает из любого окна | [src/main.rs](../src/main.rs) |
-| <img alt="X11" src="https://img.shields.io/badge/X11-F28834?style=for-the-badge"> | коды клавиш и группы раскладок в Ubuntu | [src/linux_input.rs](../src/linux_input.rs) |
-| <img alt="ureq + rustls" src="https://img.shields.io/badge/ureq%20%2B%20rustls-0B6B3F?style=for-the-badge"> | спрашивает у GitHub новую версию по HTTPS | [src/update.rs](../src/update.rs) |
-| <img alt="SHA-256" src="https://img.shields.io/badge/SHA--256-4B5563?style=for-the-badge"> | сверяет скачанный установщик с контрольной суммой | [src/update.rs](../src/update.rs) |
-| <img alt="Unicode CLDR" src="https://img.shields.io/badge/Unicode%20CLDR-5455FE?style=for-the-badge&amp;logo=unicode&amp;logoColor=white"> | источник 25 раскладок Windows | [assets/layouts](../assets/layouts) |
-| <img alt="Python 3.11+" src="https://img.shields.io/badge/Python%203.11%2B-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white"> | собирает и проверяет пакеты | [scripts/project.py](../scripts/project.py) |
-| <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white"> | собирает пакеты Windows и Ubuntu на Mac | [packaging/container](../packaging/container) |
-| <img alt="NSIS" src="https://img.shields.io/badge/NSIS-01B0F0?style=for-the-badge&amp;logo=nsis&amp;logoColor=white"> | установщик для Windows на трёх языках | [packaging/installer.nsi](../packaging/installer.nsi) |
-| <img alt="MinGW-w64" src="https://img.shields.io/badge/MinGW--w64-4C6B8A?style=for-the-badge&amp;logo=mingww64&amp;logoColor=white"> | компилирует версию для Windows в Linux | [packaging/container/Dockerfile](../packaging/container/Dockerfile) |
+| <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust%201.88%2B-000000?style=for-the-badge&amp;logo=rust&amp;logoColor=white"> | всё приложение, один файл без среды выполнения | [app/src](../app/src) |
+| <img alt="egui" src="https://img.shields.io/badge/egui-E8743B?style=for-the-badge"> | окно, которое приложение рисует само | [app/src/workspace_ui.rs](../app/src/workspace_ui.rs) |
+| <img alt="OpenGL" src="https://img.shields.io/badge/OpenGL-5586A4?style=for-the-badge&amp;logo=opengl&amp;logoColor=white"> | быстрая отрисовка интерфейса | [app/Cargo.toml](../app/Cargo.toml) |
+| <img alt="Enigo" src="https://img.shields.io/badge/Enigo-2D6CDF?style=for-the-badge"> | нажимает клавиши и двигает мышь во всех трёх системах | [app/src/desktop.rs](../app/src/desktop.rs) |
+| <img alt="global-hotkey" src="https://img.shields.io/badge/global--hotkey-B0413E?style=for-the-badge"> | аварийная остановка работает из любого окна | [app/src/main.rs](../app/src/main.rs) |
+| <img alt="X11" src="https://img.shields.io/badge/X11-F28834?style=for-the-badge"> | коды клавиш и группы раскладок в Ubuntu | [app/src/linux_input.rs](../app/src/linux_input.rs) |
+| <img alt="ureq + rustls" src="https://img.shields.io/badge/ureq%20%2B%20rustls-0B6B3F?style=for-the-badge"> | спрашивает у GitHub новую версию по HTTPS | [app/src/update.rs](../app/src/update.rs) |
+| <img alt="SHA-256" src="https://img.shields.io/badge/SHA--256-4B5563?style=for-the-badge"> | сверяет скачанный установщик с контрольной суммой | [app/src/update.rs](../app/src/update.rs) |
+| <img alt="Unicode CLDR" src="https://img.shields.io/badge/Unicode%20CLDR-5455FE?style=for-the-badge&amp;logo=unicode&amp;logoColor=white"> | источник 25 раскладок Windows | [app/assets/layouts](../app/assets/layouts) |
+| <img alt="Python 3.11+" src="https://img.shields.io/badge/Python%203.11%2B-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white"> | собирает и проверяет пакеты | [tools/project.py](../tools/project.py) |
+| <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white"> | собирает пакеты Windows и Linux на любом компьютере | [tools/packaging/container](../tools/packaging/container) |
+| <img alt="NSIS" src="https://img.shields.io/badge/NSIS-01B0F0?style=for-the-badge&amp;logo=nsis&amp;logoColor=white"> | установщик для Windows на трёх языках | [tools/packaging/installer.nsi](../tools/packaging/installer.nsi) |
+| <img alt="MinGW-w64" src="https://img.shields.io/badge/MinGW--w64-4C6B8A?style=for-the-badge&amp;logo=mingww64&amp;logoColor=white"> | компилирует версию для Windows в Linux | [tools/packaging/container/Dockerfile](../tools/packaging/container/Dockerfile) |
 | <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white"> | проверяет каждый пуш и делает выпуски | [.github/workflows](../.github/workflows) |
 
 ## Что важно знать
@@ -190,7 +197,7 @@ samples/                              тексты для пробы
 
 ## Автор и лицензии
 
-© 2026 <a href="https://d9911.org/">Denis Gutsuliak</a>. Проект распространяется по лицензии <a href="../LICENSE">GNU GPL v3</a>. У шрифта Onest своя лицензия, <a href="../assets/fonts/OFL.txt">SIL OFL 1.1</a>. Данные раскладок взяты из <a href="https://cldr.unicode.org/">Unicode CLDR</a> по <a href="../assets/layouts/UNICODE-LICENSE.txt">лицензии Unicode</a>.
+© 2026 <a href="https://d9911.org/">Denis Gutsuliak</a>. Проект распространяется по лицензии <a href="../LICENSE">GNU GPL v3</a>. У шрифта Onest своя лицензия, <a href="../app/assets/fonts/OFL.txt">SIL OFL 1.1</a>. Данные раскладок взяты из <a href="https://cldr.unicode.org/">Unicode CLDR</a> по <a href="../app/assets/layouts/UNICODE-LICENSE.txt">лицензии Unicode</a>.
 
 Нашли ошибку? <a href="https://github.com/d9911/KeyScribe/issues/new/choose">Сообщите о ней</a>.
 

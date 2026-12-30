@@ -107,8 +107,8 @@ with the line and column; they are never silently replaced. Arbitrary Unicode is
 not supported. The progress counter counts sent text keys, excluding layout
 shortcuts; it does not confirm receipt by the remote application.
 
-Try the [mixed example](../samples/mixed.txt), [US example](../samples/us.txt) or
-[Russian example](../samples/ru.txt) in an empty remote text editor before a long run.
+Try the [mixed example](../app/samples/mixed.txt), [US example](../app/samples/us.txt) or
+[Russian example](../app/samples/ru.txt) in an empty remote text editor before a long run.
 Check case, punctuation, whitespace, Enter, layout switching and emergency stop.
 
 ## Random mouse movement

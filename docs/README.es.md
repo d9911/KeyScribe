@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../assets/icons/keyscribe.svg" width="120" alt="">
+<img src="../app/assets/icons/keyscribe.svg" width="120" alt="">
 
 # Keyscribe
 
@@ -66,8 +66,9 @@ Elige el archivo para tu sistema en la <a href="https://github.com/d9911/KeyScri
 | <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows%2010%2F11-0078D4?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6TTEyLjUgMkgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyek0xMi41IDEyLjVIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="EXE" src="https://img.shields.io/badge/EXE-0078D4?style=for-the-badge&amp;logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZiI%2BPHBhdGggZD0iTTIgMmg5LjV2OS41SDJ6TTEyLjUgMkgyMnY5LjVoLTkuNXpNMiAxMi41aDkuNVYyMkgyek0xMi41IDEyLjVIMjJWMjJoLTkuNXoiLz48L3N2Zz4%3D&amp;logoColor=white"></a><br>`Keyscribe-…-windows-x86_64-setup.exe` | ejecuta el archivo; no hacen falta permisos de administrador |
 | <img alt="macOS 11+" src="https://img.shields.io/badge/macOS%2011%2B-000000?style=for-the-badge&amp;logo=apple&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="DMG" src="https://img.shields.io/badge/DMG-555555?style=for-the-badge&amp;logo=apple&amp;logoColor=white"></a><br>`Keyscribe-…-macos-universal.dmg` | abre el DMG y arrastra Keyscribe a Aplicaciones |
 | <img alt="Ubuntu 24.04" src="https://img.shields.io/badge/Ubuntu%2024.04-E95420?style=for-the-badge&amp;logo=ubuntu&amp;logoColor=white"> | <a href="https://github.com/d9911/KeyScribe/releases/latest"><img alt="DEB" src="https://img.shields.io/badge/DEB-A81D33?style=for-the-badge&amp;logo=debian&amp;logoColor=white"></a><br>`keyscribe_…_amd64.deb, …_arm64.deb` | <code>sudo apt install ./keyscribe_*.deb</code> |
+| Fedora, Arch y otros Linux | `Keyscribe-…-linux-….rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz` | <code>sudo dnf install ./Keyscribe-*.rpm</code> o <code>sudo pacman -U Keyscribe-*.pkg.tar.zst</code>; da permiso de ejecución al AppImage y ábrelo |
 
-`amd64` es para Intel y AMD, `arm64` para ARM.
+`amd64` y `x86_64` son para Intel y AMD, `arm64` y `aarch64` para ARM. En la [página de la versión](https://github.com/d9911/KeyScribe/releases/latest) también hay archivos para Windows en ARM, archivos separados para cada tipo de Mac y archivos de Windows sin instalación. Linux necesita glibc 2.35 o posterior, por ejemplo Ubuntu 22.04.
 
 <details>
 <summary><b>Primer inicio: avisos y acceso</b></summary>
@@ -112,13 +113,15 @@ flowchart LR
 
 ## Cómo se publica una versión
 
-Basta con una versión nueva en `Cargo.toml` en la rama `master`. GitHub Actions hace el resto y nunca publica dos veces la misma versión.
+Basta con una versión nueva en `app/Cargo.toml` en la rama `master`. GitHub Actions hace el resto y nunca publica dos veces la misma versión.
 
 ```mermaid
 flowchart LR
-  A["Versión nueva en master"] --> B["Equipo macOS"] --> E["DMG universal"]
-  A --> C["Equipo Linux, MinGW y NSIS"] --> F["instalador EXE"]
-  A --> D["Equipos Linux, Intel y ARM"] --> G["dos paquetes DEB"]
+  A["Versión nueva en master"] --> B["Equipo macOS"] --> E["DMG y ZIP: universal, Apple silicon, Intel"]
+  A --> C["Equipo Linux, MinGW y NSIS"] --> F["instalador, EXE y ZIP"]
+  A --> D["Equipos Linux, Intel y ARM"] --> G["DEB, RPM, Arch, AppImage, archivo"]
+  A --> M["Equipo Windows, MSVC"] --> N["lo mismo para ARM64"]
+  N --> I
   F --> H["Instalar y desinstalar en Windows"]
   E --> I["Sumas de comprobación"]
   H --> I
@@ -139,45 +142,49 @@ make dev
 
 | | |
 |---|---|
-| `./build.command` | instaladores para todos los sistemas en `dist/`; Windows y Ubuntu se compilan en Docker, por ejemplo [OrbStack](https://orbstack.dev) |
-| `./build.command local`, Windows: `build.cmd` | solo el instalador para este ordenador |
+| `command/BuildAll` | archivos para todos los sistemas en `build/`; Windows y Linux se compilan en Docker, por ejemplo [OrbStack](https://orbstack.dev) |
+| `command/Build` | solo los archivos para este ordenador |
 | `make dev` | inicia la versión de desarrollo |
 | `make check` | formato, Clippy y pruebas |
+
+`.cmd` es para Windows, `.command` para macOS y Linux. Más: [command](../command/README.md).
 
 ## Por dentro
 
 ```text
-src/keyboard.rs, shortcut.rs          teclas de cada distribución, atajos
-src/playback.rs, desktop.rs           pulsar, detener, soltar
-src/cycle.rs, motion.rs               ciclos y trayectorias
-src/preview.rs, stage.rs, screen.rs   tiempos, teclado dibujado, pantalla pequeña
-src/manual.rs                         instrucciones con dibujos
-src/update.rs                         actualizaciones desde GitHub
-src/*_ui.rs, sidebar.rs               la ventana
-assets/                               datos de las 25 distribuciones, fuentes, iconos
-packaging/                            paquetes para Windows, macOS y Ubuntu
-scripts/, build.command               compilación de los instaladores
-.github/                              comprobaciones y versiones
-samples/                              textos de prueba
+app/src/keyboard.rs, shortcut.rs          teclas de cada distribución, atajos
+app/src/playback.rs, desktop.rs           pulsar, detener, soltar
+app/src/cycle.rs, motion.rs               ciclos y trayectorias
+app/src/preview.rs, stage.rs, screen.rs   tiempos, teclado dibujado, pantalla pequeña
+app/src/manual.rs                         instrucciones con dibujos
+app/src/update.rs                         actualizaciones desde GitHub
+app/src/*_ui.rs, sidebar.rs               la ventana
+app/samples/                              textos de prueba
+app/assets/                               datos de las 25 distribuciones, fuentes, iconos
+command/                                  para iniciar a mano: compilar, comprobar, abrir
+tools/                                    compilación de los paquetes
+docs/                                     guías, traducciones, cambios
+build/                                    archivos listos, fuera de Git
+.github/                                  comprobaciones y versiones
 ```
 
 ## Tecnologías
 
 | Tecnología | Qué hace aquí | Dónde |
 |---|---|---|
-| <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust%201.88%2B-000000?style=for-the-badge&amp;logo=rust&amp;logoColor=white"> | toda la aplicación, un archivo sin entorno de ejecución | [src](../src) |
-| <img alt="egui" src="https://img.shields.io/badge/egui-E8743B?style=for-the-badge"> | la ventana, dibujada por la propia aplicación | [src/workspace_ui.rs](../src/workspace_ui.rs) |
-| <img alt="OpenGL" src="https://img.shields.io/badge/OpenGL-5586A4?style=for-the-badge&amp;logo=opengl&amp;logoColor=white"> | dibujo rápido de la interfaz | [Cargo.toml](../Cargo.toml) |
-| <img alt="Enigo" src="https://img.shields.io/badge/Enigo-2D6CDF?style=for-the-badge"> | pulsa teclas y mueve el ratón en los tres sistemas | [src/desktop.rs](../src/desktop.rs) |
-| <img alt="global-hotkey" src="https://img.shields.io/badge/global--hotkey-B0413E?style=for-the-badge"> | la parada de emergencia funciona desde cualquier ventana | [src/main.rs](../src/main.rs) |
-| <img alt="X11" src="https://img.shields.io/badge/X11-F28834?style=for-the-badge"> | códigos de teclas y grupos de teclado en Ubuntu | [src/linux_input.rs](../src/linux_input.rs) |
-| <img alt="ureq + rustls" src="https://img.shields.io/badge/ureq%20%2B%20rustls-0B6B3F?style=for-the-badge"> | pregunta a GitHub por la nueva versión mediante HTTPS | [src/update.rs](../src/update.rs) |
-| <img alt="SHA-256" src="https://img.shields.io/badge/SHA--256-4B5563?style=for-the-badge"> | compara el instalador descargado con su suma | [src/update.rs](../src/update.rs) |
-| <img alt="Unicode CLDR" src="https://img.shields.io/badge/Unicode%20CLDR-5455FE?style=for-the-badge&amp;logo=unicode&amp;logoColor=white"> | la fuente de las 25 distribuciones de Windows | [assets/layouts](../assets/layouts) |
-| <img alt="Python 3.11+" src="https://img.shields.io/badge/Python%203.11%2B-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white"> | compila y comprueba los paquetes | [scripts/project.py](../scripts/project.py) |
-| <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white"> | compila los paquetes de Windows y Ubuntu en un Mac | [packaging/container](../packaging/container) |
-| <img alt="NSIS" src="https://img.shields.io/badge/NSIS-01B0F0?style=for-the-badge&amp;logo=nsis&amp;logoColor=white"> | el instalador de Windows en tres idiomas | [packaging/installer.nsi](../packaging/installer.nsi) |
-| <img alt="MinGW-w64" src="https://img.shields.io/badge/MinGW--w64-4C6B8A?style=for-the-badge&amp;logo=mingww64&amp;logoColor=white"> | compila la versión de Windows en Linux | [packaging/container/Dockerfile](../packaging/container/Dockerfile) |
+| <img alt="Rust 1.88+" src="https://img.shields.io/badge/Rust%201.88%2B-000000?style=for-the-badge&amp;logo=rust&amp;logoColor=white"> | toda la aplicación, un archivo sin entorno de ejecución | [app/src](../app/src) |
+| <img alt="egui" src="https://img.shields.io/badge/egui-E8743B?style=for-the-badge"> | la ventana, dibujada por la propia aplicación | [app/src/workspace_ui.rs](../app/src/workspace_ui.rs) |
+| <img alt="OpenGL" src="https://img.shields.io/badge/OpenGL-5586A4?style=for-the-badge&amp;logo=opengl&amp;logoColor=white"> | dibujo rápido de la interfaz | [app/Cargo.toml](../app/Cargo.toml) |
+| <img alt="Enigo" src="https://img.shields.io/badge/Enigo-2D6CDF?style=for-the-badge"> | pulsa teclas y mueve el ratón en los tres sistemas | [app/src/desktop.rs](../app/src/desktop.rs) |
+| <img alt="global-hotkey" src="https://img.shields.io/badge/global--hotkey-B0413E?style=for-the-badge"> | la parada de emergencia funciona desde cualquier ventana | [app/src/main.rs](../app/src/main.rs) |
+| <img alt="X11" src="https://img.shields.io/badge/X11-F28834?style=for-the-badge"> | códigos de teclas y grupos de teclado en Ubuntu | [app/src/linux_input.rs](../app/src/linux_input.rs) |
+| <img alt="ureq + rustls" src="https://img.shields.io/badge/ureq%20%2B%20rustls-0B6B3F?style=for-the-badge"> | pregunta a GitHub por la nueva versión mediante HTTPS | [app/src/update.rs](../app/src/update.rs) |
+| <img alt="SHA-256" src="https://img.shields.io/badge/SHA--256-4B5563?style=for-the-badge"> | compara el instalador descargado con su suma | [app/src/update.rs](../app/src/update.rs) |
+| <img alt="Unicode CLDR" src="https://img.shields.io/badge/Unicode%20CLDR-5455FE?style=for-the-badge&amp;logo=unicode&amp;logoColor=white"> | la fuente de las 25 distribuciones de Windows | [app/assets/layouts](../app/assets/layouts) |
+| <img alt="Python 3.11+" src="https://img.shields.io/badge/Python%203.11%2B-3776AB?style=for-the-badge&amp;logo=python&amp;logoColor=white"> | compila y comprueba los paquetes | [tools/project.py](../tools/project.py) |
+| <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&amp;logo=docker&amp;logoColor=white"> | compila los paquetes de Windows y Linux en cualquier ordenador | [tools/packaging/container](../tools/packaging/container) |
+| <img alt="NSIS" src="https://img.shields.io/badge/NSIS-01B0F0?style=for-the-badge&amp;logo=nsis&amp;logoColor=white"> | el instalador de Windows en tres idiomas | [tools/packaging/installer.nsi](../tools/packaging/installer.nsi) |
+| <img alt="MinGW-w64" src="https://img.shields.io/badge/MinGW--w64-4C6B8A?style=for-the-badge&amp;logo=mingww64&amp;logoColor=white"> | compila la versión de Windows en Linux | [tools/packaging/container/Dockerfile](../tools/packaging/container/Dockerfile) |
 | <img alt="GitHub Actions" src="https://img.shields.io/badge/GitHub%20Actions-2088FF?style=for-the-badge&amp;logo=githubactions&amp;logoColor=white"> | comprueba cada cambio y publica las versiones | [.github/workflows](../.github/workflows) |
 
 ## Conviene saber
@@ -190,7 +197,7 @@ samples/                              textos de prueba
 
 ## Autor y licencias
 
-© 2026 <a href="https://d9911.org/">Denis Gutsuliak</a>. El proyecto se distribuye bajo la <a href="../LICENSE">GNU GPL v3</a>. La fuente Onest tiene su propia licencia, <a href="../assets/fonts/OFL.txt">SIL OFL 1.1</a>. Los datos de teclado proceden de <a href="https://cldr.unicode.org/">Unicode CLDR</a> con la <a href="../assets/layouts/UNICODE-LICENSE.txt">licencia Unicode</a>.
+© 2026 <a href="https://d9911.org/">Denis Gutsuliak</a>. El proyecto se distribuye bajo la <a href="../LICENSE">GNU GPL v3</a>. La fuente Onest tiene su propia licencia, <a href="../app/assets/fonts/OFL.txt">SIL OFL 1.1</a>. Los datos de teclado proceden de <a href="https://cldr.unicode.org/">Unicode CLDR</a> con la <a href="../app/assets/layouts/UNICODE-LICENSE.txt">licencia Unicode</a>.
 
 ¿Has encontrado un error? <a href="https://github.com/d9911/KeyScribe/issues/new/choose">Cuéntalo</a>.
 

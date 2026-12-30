@@ -8,20 +8,24 @@
 
 ## Все системы сразу
 
-Запусти на Mac `build.command` из корня проекта, можно двойным щелчком. В `dist/` появятся:
+Двойной щелчок по `command/BuildAll.cmd` в Windows или `command/BuildAll.command` на Mac. На Linux:
+`sh command/BuildAll.command`. Файлы появятся в `build/`:
 
-| Файл | Система | Где собирается |
+| Файлы | Система | Где собирается |
 | --- | --- | --- |
-| `Keyscribe-0.0.6-macos-universal.dmg` | macOS, Apple silicon и Intel | на самом Mac |
-| `Keyscribe-0.0.6-windows-x86_64-setup.exe` | Windows x64 | в контейнере, MinGW и NSIS |
-| `keyscribe_0.0.6_arm64.deb`, `keyscribe_0.0.6_amd64.deb` | Ubuntu 24.04 | в контейнерах `linux/arm64` и `linux/amd64` |
-| `SHA256SUMS.txt` | контрольные суммы | |
+| `.deb`, `.rpm`, `.pkg.tar.zst`, `.AppImage`, `.tar.gz` | Linux x86_64 и ARM64 | в контейнерах Ubuntu 22.04 |
+| `windows-x86_64`: `-setup.exe`, `.exe`, `-portable.zip` | Windows x64 | в контейнере Ubuntu 24.04, MinGW и NSIS |
+| `windows-arm64`: те же три файла | Windows ARM64 | только в Windows, Visual Studio |
+| `macos-universal`, `macos-arm64`, `macos-x86_64`: `.dmg` и `.zip` | macOS | только на Mac |
+| `SHA256SUMS.txt`, `DOWNLOADS.md` | контрольные суммы и текст выпуска | |
 
-Для контейнеров нужен Docker, на Mac подходит OrbStack: если он закрыт, скрипт откроет его сам.
+Полный список из 22 файлов: `tools/release.py`. Все сразу собирает GitHub.
+
+Для контейнеров нужен Docker: в Windows Docker Desktop, на Mac подходит OrbStack, его скрипт откроет сам.
 Первый раз скачиваются образы и компиляторы, дальше они берутся из кеша. Описание образа:
-`packaging/container/Dockerfile`. Ошибка в одной системе не останавливает остальные, итог выводится
-в конце. Пакеты прошлых версий переносятся в `dist/previous/`, журнал лежит в `build/last-build.log`.
-Собрать версию для macOS можно только на Mac.
+`tools/packaging/container/Dockerfile`. Ошибка в одной системе не останавливает остальные, итог выводится
+в конце. Пакеты прошлых версий переносятся в `build/previous/`, на Mac и Linux журнал лежит в
+`app/target/packaging/last-build.log`.
 
 Освободить место: `docker volume ls -q | grep keyscribe- | xargs docker volume rm` и
 `docker images -q "keyscribe-build" | xargs docker rmi`.
@@ -29,9 +33,9 @@
 ## Чтобы доступ macOS не слетал
 
 macOS привязывает разрешение нажимать клавиши к подписи. Без сертификата подпись у каждой сборки
-новая, и доступ приходится давать заново. `build.command` сам предложит создать её. Можно и отдельно:
+новая, и доступ приходится давать заново. `command/Build.command` сам предложит создать её. Можно и отдельно:
 
-    ./build.command sign
+    sh command/Build.command sign
 
 Команда создаст в связке ключей «Вход» сертификат `Keyscribe Local`. Следующие сборки подпишутся им
 сами; при первой macOS спросит пароль связки ключей, нажми Always Allow. После этой сборки дай доступ
@@ -40,7 +44,7 @@ macOS привязывает разрешение нажимать клавиш�
 
 ## Только этот компьютер
 
-`./build.command local`, на Windows `build.cmd`: собрать и открыть установщик.
+`command/Build`: собрать и открыть установщик.
 
 | Команда       | Действие                                                               |
 | ------------- | ---------------------------------------------------------------------- |
@@ -54,26 +58,25 @@ macOS привязывает разрешение нажимать клавиш�
 | `make start`  | Собрать и открыть release-копию                                        |
 | `make check`  | Существующие fmt, Clippy и тесты                                       |
 
-Команду можно передать и туда: `./build.command doctor`, `build.cmd run`.
-Старые `scripts/build-macos.sh` и `scripts/build-windows.ps1` делегируют сборку одному
-локальному `scripts/project.py` и проверяют нативную ОС.
+Команду можно передать и туда: `sh command/Build.command doctor`, `command\Build.cmd run`.
+Все они вызывают один сборщик `tools/project.py`.
 
 Сборщик берёт путь EXE непосредственно из JSON-результата Cargo, поэтому учитывает
 `CARGO_TARGET_DIR`. Проверена сборка из каталога с пробелами. При ошибке компиляции
 или упаковки предыдущие готовые пакеты не заменяются; активные приложения не завершаются.
-В исходники не включаются build/dist и зависимости инструментов.
+В исходники не включаются build и зависимости инструментов.
 
 ## GitHub Actions
 
 | Файл | Когда работает | Что делает |
 | --- | --- | --- |
 | `check.yml` | Пуш в `master`, pull request | Форматирование, Clippy и тесты на Ubuntu, macOS и Windows, ссылки в документации |
-| `release.yml` | Новая версия в `Cargo.toml` на `master`, тег вида `v0.0.6` или ручной запуск | Собирает установщики, проверяет их и сразу публикует выпуск с `SHA256SUMS.txt`; ручной запуск только собирает |
+| `release.yml` | Новая версия в `app/Cargo.toml` на `master`, тег вида `v0.0.7` или ручной запуск | Собирает установщики, проверяет их и сразу публикует выпуск с `SHA256SUMS.txt`; ручной запуск только собирает |
 | `update-year.yml` | 1 января, пуш в `master`, ручной запуск | Обновляет годы проекта в README |
 
 Чтобы выпустить версию:
 
-1. Измени `version` в `Cargo.toml` и выполни `cargo build`, чтобы обновился `Cargo.lock`.
+1. Измени `version` в `app/Cargo.toml` и выполни `cargo build` в папке `app`, чтобы обновился `Cargo.lock`.
 2. Опиши версию в `docs/CHANGELOG.md`: этот текст станет описанием выпуска.
 3. Сделай коммит и отправь его в `master`.
 
@@ -84,7 +87,7 @@ macOS привязывает разрешение нажимать клавиш�
 Кнопка «Обновления» в приложении видит только опубликованный выпуск, черновик или предварительный она не покажет.
 Ей нужны установщик своей системы и `SHA256SUMS.txt`.
 
-Тег, который не совпадает с версией в `Cargo.toml`, останавливает сборку. Для пробы без выпуска
+Тег, который не совпадает с версией в `app/Cargo.toml`, останавливает сборку. Для пробы без выпуска
 запусти Release вручную на вкладке Actions: файлы появятся на странице этого запуска.
 
 ## macOS
@@ -97,9 +100,11 @@ make local
 
 Результаты, одни файлы для Apple silicon и Intel:
 
-- `dist/Keyscribe.app`;
-- `dist/Keyscribe-0.0.6-macos-universal.dmg`;
-- `dist/Keyscribe-macos-universal.zip`.
+- `build/Keyscribe.app`;
+- `build/Keyscribe-0.0.7-macos-universal.dmg`;
+- `build/Keyscribe-0.0.7-macos-universal.zip`.
+
+Рядом такие же DMG и ZIP с `arm64` и `x86_64` в имени, для одного вида процессора.
 
 Перетащите приложение в Applications в окне DMG и запускайте установленную копию
 оттуда. Перед обновлением остановите ввод, сохраните нужный текст и закройте приложение.
@@ -119,34 +124,39 @@ Rust MSVC target, Python 3.11+ и NSIS 3. Нужен `dumpbin.exe` либо `obj
 для фактической проверки DLL.
 
 ```powershell
-.\build.cmd setup
-.\build.cmd doctor
-.\build.cmd local
+.\command\Build.cmd setup
+.\command\Build.cmd doctor
+.\command\Build.cmd local
 ```
 
-Результаты: `dist/windows-x64/Keyscribe.exe`, `dist/Keyscribe-windows-x64.zip`
-и `dist/Keyscribe-0.0.6-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
+Результаты: `build/windows-x64/Keyscribe.exe`, `build/Keyscribe-0.0.7-windows-x86_64-portable.zip`,
+`build/Keyscribe-0.0.7-windows-x86_64.exe`
+и `build/Keyscribe-0.0.7-windows-x86_64-setup.exe`. DLL проверяются рекурсивно;
 отсутствие необходимой библиотеки останавливает создание установщика.
+
+Для Windows ARM64 добавь `--arch arm64`: `python tools\project.py build --arch arm64`. Нужны компоненты
+Visual Studio для ARM64 и Clang (`clang-cl.exe` в `PATH`). На настоящем устройстве не проверено.
 
 Установка для текущего пользователя, ярлык меню и необязательный ярлык рабочего стола;
 удаление через штатный список приложений. Mutex блокирует обновление/удаление работающей
 копии. Автозапуск приложения и службы не создаются.
 `release.yml` собирает установщик на GitHub, устанавливает его и удаляет. Набор текста на Windows вручную не проверен.
 
-## Ubuntu 24.04, X11
+## Linux, X11
 
-Инструменты разработки, использованные в проверочной Ubuntu:
+Инструменты для Ubuntu 22.04 и новее:
 
 ```sh
-sudo apt-get update
-sudo apt-get install build-essential pkg-config python3 python3-venv dpkg-dev binutils xdg-utils libx11-dev libxi-dev libxtst-dev libxrandr-dev libxcursor-dev libxinerama-dev libxkbcommon-dev libxkbcommon-x11-dev libgl1-mesa-dev libegl1-mesa-dev libwayland-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libssl-dev
+sudo sh tools/linux-packages.sh
 make setup
 make doctor
 make build
-sudo apt install ./dist/keyscribe_0.0.6_arm64.deb
+sudo apt install ./build/keyscribe_0.0.7_arm64.deb
 ```
 
-Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.0.6_amd64.deb`.
+Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.0.7_amd64.deb`.
+`make build` создаёт сразу DEB, RPM, пакет Arch, AppImage и `.tar.gz`. Они работают с glibc не старше той,
+что на компьютере сборки, поэтому для выпуска собирай в контейнере или на GitHub.
 Приложение появляется в меню; `/usr/bin/keyscribe` запускает `/opt/keyscribe/keyscribe`.
 Runtime-зависимости из ELF вычисляются `dpkg-shlibdeps`; необходимые библиотеки GUI
 указаны дополнительно для динамически загружаемых X11/OpenGL-компонентов.
@@ -175,6 +185,13 @@ Ctrl+F12, Shift+F12, Ctrl+Pause и Shift+Pause; после остановки о
 поддерживает Linux/X11; XWayland не обеспечивает аварийную остановку во всех native Wayland
 окнах. Для автоматизации выбирайте X11/Xorg при входе в систему. Полный Wayland backend
 не реализован; проверено блокирование режима, а не реальный Wayland-сеанс.
+
+## Проверка 30 декабря 2026, версия 0.0.7
+
+- Ubuntu 24.04 x86_64: fmt, Clippy и тесты с Rust 1.100. Собраны все пять пакетов Linux.
+- DEB установлен, окно открылось, пакет удалён. Окно AppImage открылось. RPM и пакет Arch не устанавливались.
+- Установщик Windows упакован из новых папок с прежним EXE. Сам EXE заново не собирался.
+- Не проверено: сборка в Docker, macOS, Windows ARM64, процессы GitHub.
 
 ## Проверка 24 декабря 2026, версия 0.0.6 (тогда она называлась 0.2.1)
 

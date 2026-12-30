@@ -8,13 +8,13 @@ PYTHON ?= python3
 endif
 .PHONY: help doctor setup dev build local run start check test lint fmt fmt-check
 help doctor setup dev build local run start:
-	"$(PYTHON)" scripts/project.py $@
+	"$(PYTHON)" tools/project.py $@
 check: fmt-check lint test
 test:
-	$(CARGO) test --locked
+	cd app && $(CARGO) test --locked
 lint:
-	$(CARGO) clippy --locked --all-targets --all-features -- -D warnings
+	cd app && $(CARGO) clippy --locked --all-targets --all-features -- -D warnings
 fmt:
-	$(CARGO) fmt
+	cd app && $(CARGO) fmt
 fmt-check:
-	$(CARGO) fmt --check
+	cd app && $(CARGO) fmt --check

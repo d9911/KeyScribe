@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Linux libraries
         if: runner.os == 'Linux'
-        run: sudo sh scripts/linux-packages.sh
+        run: sudo sh tools/linux-packages.sh
       - name: Load the MSVC tools
         if: runner.os == 'Windows'
         shell: cmd
@@ -38,10 +38,13 @@ jobs:
           rustup toolchain install ${{ env.RUST_TOOLCHAIN }} --profile minimal --component rustfmt,clippy
           rustup default ${{ env.RUST_TOOLCHAIN }}
       - name: Formatting
+        working-directory: app
         run: cargo fmt --check
       - name: Clippy
+        working-directory: app
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Tests
+        working-directory: app
         run: cargo test --locked
 
   docs:

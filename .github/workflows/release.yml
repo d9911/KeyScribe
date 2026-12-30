@@ -1,6 +1,6 @@
 name: Release
 
-# A push to master with a version that has no release yet, or its tag, builds every installer
+# A push to master with a version that has no release yet, or its tag, builds every file
 # and publishes the release. The same version is never released twice.
 # A manual start only builds the files and leaves them on the page of the run.
 on:
@@ -35,70 +35,169 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/plan_release.py
       - name: Is this version described in docs/CHANGELOG.md
-        if: steps.plan.outputs.publish == 'true'
-        run: python3 .github/scripts/release_notes.py '${{ steps.plan.outputs.tag }}'
+        run: python3 tools/release.py plan
 
-  build:
+  linux:
     needs: plan
     if: needs.plan.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: macos, os: macos-15, platform: macos }
-          - { name: windows, os: ubuntu-24.04, platform: windows }
-          - { name: ubuntu-amd64, os: ubuntu-24.04, platform: linux }
-          - { name: ubuntu-arm64, os: ubuntu-24.04-arm, platform: linux }
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    # The packages work on systems with the same glibc as here or a newer one.
+    container: ubuntu:22.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust and the packaging tools
+        run: |
+          sh tools/linux-packages.sh
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain "$RUST_TOOLCHAIN"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Tests
+        working-directory: app
+        run: cargo test --locked
+      - name: Build the packages
+        run: python3.11 tools/project.py build
+      - name: Install the DEB, open the window, open the AppImage, remove the DEB
+        run: sh tools/tests/linux.sh build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            build/*.AppImage
+            build/*.deb
+            build/*.rpm
+            build/*.pkg.tar.zst
+            build/*.tar.gz
+          if-no-files-found: error
+
+  linux-install:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: fedora, image: 'fedora:latest', file: '*.rpm', install: 'dnf install -y' }
+          - { system: arch, image: 'archlinux:latest', file: '*.pkg.tar.zst', install: 'pacman -Syu --noconfirm && pacman -U --noconfirm' }
+    name: Install on ${{ matrix.system }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-x86_64
+          path: build
+      - name: Install the package and check its libraries
+        run: |
+          docker run --rm -v "$PWD:/project" -w /project ${{ matrix.image }} \
+            sh -c '${{ matrix.install }} ./build/${{ matrix.file }} && ldd /opt/keyscribe/keyscribe && ! ldd /opt/keyscribe/keyscribe | grep "not found"'
+
+  macos:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install Linux libraries
-        if: runner.os == 'Linux'
-        run: sudo sh scripts/linux-packages.sh
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
+      - name: Prepare the packaging tools
+        run: python tools/project.py setup
+      - name: Tests
+        working-directory: app
+        run: cargo test --locked
+      - name: Build the disk images
+        run: python tools/project.py build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            build/*.dmg
+            build/*.zip
+          if-no-files-found: error
+
+  windows:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    name: windows-x86_64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - name: Install the Windows compiler
-        if: matrix.platform == 'windows'
         run: >
-          sudo apt-get install -y --no-install-recommends nsis
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends nsis
           gcc-mingw-w64-x86-64-win32 g++-mingw-w64-x86-64-win32 binutils-mingw-w64-x86-64
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ env.RUST_TOOLCHAIN }} --profile minimal
-          rustup default ${{ env.RUST_TOOLCHAIN }}
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustup default "$RUST_TOOLCHAIN"
       - name: Prepare the packaging tools
-        run: python scripts/project.py setup --platform ${{ matrix.platform }}
-      - name: Tests
-        run: cargo test --locked
+        run: python tools/project.py setup --platform windows
       - name: Build the installer
-        run: python scripts/project.py build --platform ${{ matrix.platform }}
-      - name: Install and start the DEB package
-        if: matrix.platform == 'linux'
-        run: |
-          sudo apt-get install -y xvfb libgl1-mesa-dri ./dist/*.deb
-          code=0
-          XDG_SESSION_TYPE=x11 LIBGL_ALWAYS_SOFTWARE=1 timeout 10 xvfb-run -a keyscribe || code=$?
-          # 124 means that the window was still open when the time ran out.
-          test "$code" -eq 124
+        run: python tools/project.py build --platform windows
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}
+          name: windows-x86_64
           path: |
-            dist/*.dmg
-            dist/*.deb
-            dist/*.zip
-            dist/*-setup.exe
+            build/*.exe
+            build/*.zip
+          if-no-files-found: error
+
+  windows-arm64:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Load the MSVC tools
+        shell: cmd
+        run: call .github\scripts\msvc-env.cmd
+      - name: Install Rust and NSIS
+        shell: pwsh
+        run: |
+          rustup toolchain install $env:RUST_TOOLCHAIN --profile minimal
+          rustup default $env:RUST_TOOLCHAIN
+          choco install nsis -y --no-progress
+      - name: Prepare the packaging tools
+        run: python tools/project.py setup --arch arm64
+      - name: Build the installer
+        run: python tools/project.py build --arch arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-arm64
+          path: |
+            build/*.exe
+            build/*.zip
           if-no-files-found: error
 
   windows-install:
-    needs: build
-    runs-on: windows-2025
+    needs: [windows, windows-arm64]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x86_64, os: windows-2025 }
+          - { name: windows-arm64, os: windows-11-arm }
+    name: Install ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: windows
+          name: ${{ matrix.name }}
           path: files
       - name: Install and remove the package
         shell: pwsh
@@ -113,7 +212,7 @@ jobs:
           if (Test-Path "$folder/Keyscribe.exe") { throw 'Keyscribe.exe is still there' }
 
   release:
-    needs: [plan, build, windows-install]
+    needs: [plan, linux-install, macos, windows-install]
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
@@ -124,14 +223,14 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - name: Checksums
-        working-directory: files
-        run: sha256sum * | tee ../SHA256SUMS.txt && mv ../SHA256SUMS.txt .
+      - name: Every file is here, checksums and the description
+        run: |
+          python3 tools/release.py check files
+          mv files/DOWNLOADS.md .
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          python3 .github/scripts/release_notes.py "$TAG" > notes.md
           gh release create "$TAG" files/* --target "$GITHUB_SHA" --latest \
-            --title "Keyscribe ${TAG#v}" --notes-file notes.md
+            --title "Keyscribe ${TAG#v}" --notes-file DOWNLOADS.md

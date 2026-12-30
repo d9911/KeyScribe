@@ -107,8 +107,8 @@ columna; no se sustituyen silenciosamente. No se admite Unicode arbitrario.
 El contador muestra teclas de texto enviadas, sin contar los atajos de idioma;
 no confirma su recepción en el destino.
 
-Prueba el [ejemplo mixto](../samples/mixed.txt), [inglés](../samples/us.txt) o
-[ruso](../samples/ru.txt) en un editor remoto vacío antes de una ejecución larga.
+Prueba el [ejemplo mixto](../app/samples/mixed.txt), [inglés](../app/samples/us.txt) o
+[ruso](../app/samples/ru.txt) en un editor remoto vacío antes de una ejecución larga.
 Comprueba mayúsculas, signos, espacios, Enter, cambio de idioma y parada de emergencia.
 
 ## Movimiento aleatorio del ratón

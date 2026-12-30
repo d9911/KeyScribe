@@ -1,6 +1,6 @@
 """Decide what the Release workflow does and pass the answer to the next jobs.
 
-A new version in Cargo.toml on the main branch, or its tag, makes a release once.
+A new version in app/Cargo.toml on the main branch, or its tag, makes a release once.
 A manual start only builds the files.
 """
 
@@ -9,7 +9,7 @@ import subprocess
 import tomllib
 from pathlib import Path
 
-version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+version = tomllib.loads(Path("app/Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 tag = f"v{version}"
 if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != tag:
     raise SystemExit(f"Tag {os.environ['GITHUB_REF_NAME']} differs from Cargo.toml: expected {tag}")
