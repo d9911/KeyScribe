@@ -99,7 +99,7 @@ def summary(made: set[str], failed: dict[str, str]) -> int:
     """The table of all files of a release, their checksums and the text for GitHub."""
     missing = release.describe(DIST)
     report.say(f"\nFolder: {DIST}")
-    for _, _, name, _ in release.files():
+    for name in release.files():
         path = DIST / name
         if name in missing:
             report.say(f"  MISSING             {name}")
