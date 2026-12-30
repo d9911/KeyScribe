@@ -38,6 +38,8 @@ impl App {
                             ui.vertical(|ui| ui.label(step));
                         });
                     }
+                    ui.label(RichText::new("Красное предупреждение macOS показывает для любого приложения с таким доступом: это список возможного, а не того, что делает программа. Keyscribe только нажимает клавиши и двигает мышь, а фото, сообщения и историю браузера не открывает. Отдельного доступа только для клавиш в macOS нет.").size(13.5).color(p.muted));
+                    ui.label(RichText::new("Если выбрать Choose Apps и нажать Done с пустым списком, macOS сразу уберёт Keyscribe.").size(13.5).color(p.muted));
                 } else {
                     ui.label("Keyscribe нужен доступ macOS «Универсальный доступ» (Accessibility), чтобы отправлять клавиши и движения мыши в выбранное окно.");
                 }
@@ -67,6 +69,9 @@ ui.scope(|ui| {
                                 if let Err(error) = permissions::open_settings() {
                                     self.permissions.notice = Some(error);
                                 }
+                            }
+                            if ui.button("Показать по шагам").clicked() {
+                                self.manual.open_access();
                             }
                             if ui.button("Проверить ещё раз").clicked() {
                                 self.permissions.refresh();

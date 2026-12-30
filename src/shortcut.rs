@@ -114,11 +114,7 @@ impl Trigger {
             },
             _ => return None,
         };
-        Some(Stroke {
-            windows,
-            mac,
-            shift: false,
-        })
+        Some(Stroke::new(windows, mac, false))
     }
 }
 
@@ -257,11 +253,7 @@ mod tests {
             [
                 ShortcutKey::Modifier(Modifier::Control),
                 ShortcutKey::Modifier(Modifier::Shift),
-                ShortcutKey::Key(Stroke {
-                    windows: 3,
-                    mac: 0x13,
-                    shift: false
-                })
+                ShortcutKey::Key(Stroke::new(3, 0x13, false))
             ]
         );
         for shortcut in [

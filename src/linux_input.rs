@@ -53,9 +53,12 @@ impl KeyboardMap {
             .collect();
         let mut codes = HashMap::new();
         for windows in (0x01..=0x58).chain([
-            0xe053, 0xe04b, 0xe04d, 0xe048, 0xe050, 0xe047, 0xe04f, 0xe049, 0xe051,
+            0x73, 0xe038, 0xe053, 0xe04b, 0xe04d, 0xe048, 0xe050, 0xe047, 0xe04f, 0xe049, 0xe051,
         ]) {
             if let Some(name) = physical_name(windows) {
+                if matches!(windows, 0x56 | 0x73 | 0xe038) && !names.contains_key(&name) {
+                    continue; // Not every keyboard has them; typing reports it if needed.
+                }
                 let code = names.get(&name).copied().ok_or_else(|| {
                     format!("XKB: отсутствует физическая клавиша {name}. Ничего не отправлено.")
                 })?;
@@ -90,6 +93,9 @@ fn physical_name(code: u16) -> Option<String> {
         0x39 => "SPCE",
         0x57 => "FK11",
         0x58 => "FK12",
+        0x56 => "LSGT",
+        0x73 => "AB11",
+        0xe038 => "RALT",
         0xe053 => "DELE",
         0xe04b => "LEFT",
         0xe04d => "RGHT",

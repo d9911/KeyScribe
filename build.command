@@ -53,8 +53,29 @@ close_running() {
     return 1
 }
 
+# Without a permanent signature macOS forgets the access of Keyscribe after every build.
+offer_signature() {
+    [ "$(uname)" = Darwin ] && [ -t 0 ] && [ -z "${KEYSCRIBE_SIGNING_IDENTITY:-}" ] || return 0
+    security find-identity -p codesigning 2>/dev/null | grep -q '"Keyscribe Local"' && return 0
+    echo "Сейчас после каждой сборки macOS забывает доступ Keyscribe к клавиатуре."
+    echo "Можно один раз создать на этом Mac бесплатную подпись, тогда доступ сохранится."
+    printf 'Нажми Enter, чтобы создать её, или напиши n, чтобы пропустить. '
+    read -r answer
+    case $answer in [nNнН]*) return 0 ;; esac
+    python=$(find_python)
+    if [ -n "$python" ] && "$python" scripts/project.py sign; then
+        echo "После этой сборки дай доступ ещё один раз, дальше он останется."
+    else
+        echo "Подпись создать не удалось. Сборка продолжится без неё."
+    fi
+    echo
+}
+
 case $action in
-    all | local | build | start) close_running || exit 1 ;;
+    all | local | build | start)
+        close_running || exit 1
+        offer_signature
+        ;;
 esac
 
 {

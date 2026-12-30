@@ -4,6 +4,48 @@
 
 On Linux the emergency stop is **Ctrl+Shift+F12** or **Ctrl+Shift+Pause**, and coordinates are captured with **Ctrl+Shift+F11**. Use them wherever this guide says Ctrl+Alt+F12 or Ctrl+Alt+F11.
 
+## Step by step
+
+The same pictures open in the application with the **Инструкция** button. The example types “Hello! ¡Hola, señor!” in English and Spanish.
+
+### Access on macOS 27.3 and newer
+
+1. Press **Доступ…** in the left column, then **Открыть настройки**. In System & App Protection Override press **+** and choose Keyscribe.
+
+   <img src="screenshots/guide-access-1.png" alt="" width="560">
+
+2. Choose **Override System Protections**, not Choose Apps.
+
+   <img src="screenshots/guide-access-2.png" alt="" width="560">
+
+3. Press OK for every item, then Allow, and enter the Mac password. Keyscribe has to show **Готово**.
+
+   <img src="screenshots/guide-access-3.png" alt="" width="560">
+
+### Typing
+
+1. Choose where Keyscribe runs, the two languages of the target window, the one active there now, and the shortcut that switches them.
+
+   <img src="screenshots/guide-languages.png" alt="" width="560">
+
+2. Paste the text, tick the check and press **Начать набор**.
+
+   <img src="screenshots/guide-start.png" alt="" width="560">
+
+3. During the countdown click the field where the text is needed. Do not touch anything after that.
+
+   <img src="screenshots/guide-target.png" alt="" width="560">
+
+### Cycle
+
+1. Add steps with **Добавить шаг**, take the point of a click with **Захват через 3 с**, set the number of repetitions. The small screen above plays the scenario.
+
+   <img src="screenshots/guide-cycle.png" alt="" width="560">
+
+## Layouts
+
+Keyscribe knows these Windows layouts: English US and UK, Russian, Ukrainian, Spanish (Spain and Latin America), French, German, Italian, Portuguese (Portugal and Brazil), Polish (Programmers), Dutch, Turkish Q, Czech, Swedish, Norwegian, Danish, Finnish, Greek, Hungarian, Romanian (Standard), Vietnamese, Thai and Korean. The target window needs the Windows layout of the same name; the layouts of macOS have other places for some signs. For Vietnamese choose the Vietnamese layout, not Telex. For Korean switch the input method to 한 before the start. Accents take two presses, so the text goes a little slower.
+
 ## Quick start
 
 If a required choice is missing, clicking a start button scrolls to it and shows
@@ -18,8 +60,8 @@ Completing the fields never starts input automatically.
    from Windows. The Mac profile suggests **Control+Option+Space**, Windows
    **Win+Space**; **Ctrl+Win+Space**, Alt+Shift, Ctrl+Shift and custom shortcuts
    remain available. Verify the shortcut inside your remote session.
-   Then select the **current layout inside the remote Windows session**: English US
-   or standard Russian ЙЦУКЕН. For mixed text, leave automatic switching enabled
+   Then choose the **two layouts of the remote Windows session** and mark the one
+   that is active there now. For mixed text, leave automatic switching enabled
    and configure the combination that switches languages inside Citrix.
 4. Select the same layout in Citrix and turn Caps Lock off. Disable editor
    auto-indent, automatic bracket pairing and smart quotes when exact text is required.
@@ -35,8 +77,8 @@ after switching layout. All four delays can be adjusted in the UI.
 
 ## Keyboard layouts and characters
 
-Automatic switching requires **exactly two remote layouts**: English US and
-standard Russian ЙЦУКЕН. Select the correct initial layout before each run.
+Automatic switching requires **exactly two remote layouts**, the same
+two that are chosen in Keyscribe. Select the correct initial layout before each run.
 The configured shortcut must toggle between these layouts, rather than always
 selecting one fixed language. Choose Control+Option+Space, Win+Space,
 Ctrl+Win+Space, Alt+Shift, Ctrl+Shift or combine
@@ -52,7 +94,7 @@ Environment and language start unselected; text and cycles cannot start without
 both. After execution, cancellation or a session startup error, select the current
 language again. Changing environment clears the language and applies that profile's
 shortcut preset. Profiles do not change system settings or add support for the
-macOS Russian layout: the target Russian layout remains Windows ЙЦУКЕН.
+layouts of macOS: the target window needs Windows layouts.
 
 Every line break becomes a real Enter, including a trailing line break. CRLF and
 lone CR each become one Enter. No extra Enter is appended. Tab is a real Tab:
@@ -146,7 +188,7 @@ is required by the app. It offers **Запросить доступ** (Request),
 the current app). Enable Keyscribe in **System Settings → Privacy & Security →
 Accessibility**. Status refreshes automatically, on return to the app and before
 starting. Continue rechecks access; if denied, the dialog stays open and highlights
-the permission block. It never starts a job automatically. Reopen the dialog using **Доступ macOS** in the left column.
+the permission block. It never starts a job automatically. Reopen the dialog using **Доступ…** in the left column.
 Revoking access cancels the active job. macOS may suppress repeated system
 prompts; use Open settings in that case.
 

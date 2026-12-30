@@ -7,6 +7,7 @@ use crate::{
     App,
 };
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, RichText, Sense, Stroke};
+use keyscribe::keyboard::Layout;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const AUTHOR_URL: &str = "https://d9911.org/";
@@ -64,8 +65,10 @@ impl App {
                 ui.add_space(16.0);
                 ui.add_enabled_ui(!running, |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
+                    let [first, second] = self.typing_setup.layouts.map(Layout::short);
+                    let languages = format!("Языки {first} и {second}");
                     for (mode, title, caption) in [
-                        (Mode::Text, "Набор текста", "English и русский"),
+                        (Mode::Text, "Набор текста", languages.as_str()),
                         (Mode::Mouse, "Движение мыши", "Случайные траектории"),
                         (Mode::Cycle, "Цикл действий", "Клавиши, клики, паузы"),
                     ] {
@@ -89,9 +92,7 @@ impl App {
                                 .color(p.muted),
                         );
                         ui.add_space(8.0);
-                        if cfg!(target_os = "macos") {
-                            self.show_access_button(ui, running);
-                        }
+                        self.show_help_buttons(ui, running);
                         self.show_theme_choice(ui, p);
                         self.show_updates(ui, p, running);
                         self.show_footer(ui, p);
@@ -115,23 +116,42 @@ impl App {
         .into();
     }
 
-    fn show_access_button(&mut self, ui: &mut egui::Ui, running: bool) {
-        let label = if self.permissions.access.allowed() {
-            "Доступ macOS ✓"
-        } else {
-            "Доступ macOS…"
-        };
-        if ui
-            .add_enabled(
-                !running,
-                egui::Button::new(label).min_size(vec2(ui.available_width(), 36.0)),
-            )
-            .clicked()
-        {
-            self.permissions.refresh();
-            self.permissions.dialog_open = true;
-            self.ready = false;
-        }
+    fn show_help_buttons(&mut self, ui: &mut egui::Ui, running: bool) {
+        ui.add_enabled_ui(!running, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.spacing_mut().button_padding.x = 6.0;
+                let mac = cfg!(target_os = "macos");
+                let columns = if mac { 2.0 } else { 1.0 };
+                let size = vec2(
+                    (ui.available_width() - 8.0 * (columns - 1.0)) / columns,
+                    36.0,
+                );
+                if ui
+                    .add(egui::Button::new("Инструкция").min_size(size))
+                    .clicked()
+                {
+                    self.manual.open_first();
+                }
+                if !mac {
+                    return;
+                }
+                let label = if self.permissions.access.allowed() {
+                    "Доступ ✓"
+                } else {
+                    "Доступ…"
+                };
+                if ui
+                    .add(egui::Button::new(label).min_size(size))
+                    .on_hover_text("Разрешение macOS на управление клавиатурой и мышью")
+                    .clicked()
+                {
+                    self.permissions.refresh();
+                    self.permissions.dialog_open = true;
+                    self.ready = false;
+                }
+            });
+        });
     }
 
     fn show_theme_choice(&mut self, ui: &mut egui::Ui, p: Palette) {
@@ -346,22 +366,21 @@ fn paint_mode_icon(painter: &egui::Painter, mode: Mode, center: egui::Pos2, colo
             Color32::TRANSPARENT,
             color,
         ),
+        // Two arrows chase each other around a rounded loop.
         Mode::Cycle => {
-            for half in [0.0_f32, std::f32::consts::PI] {
-                let at = |angle: f32| center + vec2(angle.cos(), angle.sin()) * 8.5;
-                let points: Vec<_> = (0..=12)
-                    .map(|step| at(half + 0.35 + step as f32 * 0.19))
-                    .collect();
-                let tip = points[points.len() - 1];
-                painter.add(egui::Shape::line(points, stroke));
-                let angle = half + 0.35 + 12.0 * 0.19;
-                for turn in [2.4_f32, -2.4] {
-                    let direction = angle + std::f32::consts::FRAC_PI_2 + turn;
-                    painter.line_segment(
-                        [tip, tip + vec2(direction.cos(), direction.sin()) * 5.0],
-                        stroke,
-                    );
-                }
+            for side in [1.0_f32, -1.0] {
+                let at = |x: f32, y: f32| center + vec2(x, y) * side;
+                let mut path = vec![at(-9.5, 0.5), at(-9.5, -1.5)];
+                path.extend((0..=6).map(|step| {
+                    let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 6.0;
+                    at(-5.0 - 4.5 * angle.cos(), -1.5 - 4.5 * angle.sin())
+                }));
+                path.push(at(9.0, -6.0));
+                painter.add(egui::Shape::line(path, stroke));
+                painter.add(egui::Shape::line(
+                    vec![at(5.8, -9.4), at(9.2, -6.0), at(5.8, -2.6)],
+                    stroke,
+                ));
             }
         }
     }

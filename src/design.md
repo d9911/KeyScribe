@@ -36,7 +36,15 @@ Onest for everything, Regular 400 and SemiBold 600; it covers Latin and Cyrillic
 
 # Keyboard
 
-Five rows of 15 units. A key is two plates: a side 3 px lower in the border colour and a face with radius 8. Legends follow the current layout and change with it. Above the keyboard a ribbon shows typed text, the current character on lime, and upcoming text.
+Five rows of 15 units. A key is two plates: a side 3 px lower in the border colour and a face with radius 8. Legends follow the current layout and change with it; European and Brazilian layouts get their extra key next to Shift. A cycle uses a lower keyboard, because the small screen stands above it. Above the keyboard a ribbon shows typed text, the current character on lime, and upcoming text.
+
+# Small screen of the cycle
+
+A white plate 186 px high with a mint desktop and one plain window inside. The pointer travels to the point of the step along a dashed line in 0.55 s, a click spreads rings and shows a mouse with the pressed button filled, a key combination appears as large keycaps, a pause as an emptying ring with seconds. The line below names the step in words. Until there is a visible step, an example plays and says so.
+
+# Instructions
+
+A dialog 560 px wide, one step per page: a drawn window on mint, numbers in green circles that match the numbered text, one lime button to press, then Back, Next and Close.
 
 # Motion
 

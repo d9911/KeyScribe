@@ -8,19 +8,13 @@ let sharp;
 try {
   sharp = require(process.argv[2] || 'sharp');
 } catch (error) {
-  throw new Error(
-    'Install sharp for icon maintenance, then run: node scripts/generate-icons.mjs /path/to/node_modules/sharp',
-    { cause: error },
-  );
+  throw new Error('Install sharp for icon maintenance, then run: node scripts/generate-icons.mjs /path/to/node_modules/sharp', { cause: error });
 }
 const directory = new URL('../assets/icons/', import.meta.url);
 const source = await readFile(new URL('keyscribe.svg', directory));
 const images = new Map();
 for (const size of [16, 24, 32, 48, 64, 128, 256, 512, 1024]) {
-  images.set(size, await sharp(source, { density: 192 })
-    .resize(size, size)
-    .png({ compressionLevel: 9 })
-    .toBuffer());
+  images.set(size, await sharp(source, { density: 192 }).resize(size, size).png({ compressionLevel: 9 }).toBuffer());
 }
 
 const sizes = [16, 24, 32, 48, 64, 128, 256];
@@ -40,13 +34,21 @@ for (const [index, size] of sizes.entries()) {
   icoHeader.writeUInt32LE(offset, entry + 12);
   offset += png.length;
 }
-const ico = Buffer.concat([icoHeader, ...sizes.map(size => images.get(size))]);
+const ico = Buffer.concat([icoHeader, ...sizes.map((size) => images.get(size))]);
 
 // PNG representations for standard and Retina sizes on the supported macOS versions.
 const representations = [
-  ['icp4', 16], ['icp5', 32], ['icp6', 64], ['ic07', 128],
-  ['ic08', 256], ['ic09', 512], ['ic10', 1024],
-  ['ic11', 32], ['ic12', 64], ['ic13', 256], ['ic14', 512],
+  ['icp4', 16],
+  ['icp5', 32],
+  ['icp6', 64],
+  ['ic07', 128],
+  ['ic08', 256],
+  ['ic09', 512],
+  ['ic10', 1024],
+  ['ic11', 32],
+  ['ic12', 64],
+  ['ic13', 256],
+  ['ic14', 512],
 ];
 const chunks = representations.map(([type, size]) => {
   const png = images.get(size);

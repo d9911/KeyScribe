@@ -6,6 +6,17 @@ pub trait KeyboardSink {
     type Error;
     fn modifier(&mut self, modifier: Modifier, pressed: bool) -> Result<(), Self::Error>;
     fn key(&mut self, stroke: Stroke, pressed: bool) -> Result<(), Self::Error>;
+    /// Windows reads Ctrl+Alt as AltGr in every layout that has a third level.
+    fn altgr(&mut self, pressed: bool) -> Result<(), Self::Error> {
+        if pressed {
+            self.modifier(Modifier::Control, true)?;
+            self.modifier(Modifier::Alt, true)
+        } else {
+            let alt = self.modifier(Modifier::Alt, false);
+            self.modifier(Modifier::Control, false)?;
+            alt
+        }
+    }
 }
 
 /// Always attempt to release keys, including after cancellation or an OS error.
@@ -15,23 +26,37 @@ pub fn emit<S: KeyboardSink>(
     stroke: Stroke,
     wait_hold: impl FnOnce() -> bool,
 ) -> Result<bool, S::Error> {
+    let release = |sink: &mut S| {
+        let altgr = if stroke.altgr {
+            sink.altgr(false)
+        } else {
+            Ok(())
+        };
+        let shift = if stroke.shift {
+            sink.modifier(Modifier::Shift, false)
+        } else {
+            Ok(())
+        };
+        altgr.and(shift)
+    };
+    let mut prepared = Ok(());
     if stroke.shift {
-        if let Err(error) = sink.modifier(Modifier::Shift, true) {
-            let _ = sink.modifier(Modifier::Shift, false);
-            return Err(error);
-        }
+        prepared = sink.modifier(Modifier::Shift, true);
+    }
+    if stroke.altgr && prepared.is_ok() {
+        prepared = sink.altgr(true);
+    }
+    if let Err(error) = prepared {
+        let _ = release(sink);
+        return Err(error);
     }
     let pressed = sink.key(stroke, true);
     let completed = pressed.is_ok() && wait_hold();
     let released = sink.key(stroke, false);
-    let shift_released = if stroke.shift {
-        sink.modifier(Modifier::Shift, false)
-    } else {
-        Ok(())
-    };
+    let modifiers = release(sink);
     pressed?;
     released?;
-    shift_released?;
+    modifiers?;
     Ok(completed)
 }
 
@@ -109,6 +134,7 @@ mod tests {
         windows: 2,
         mac: 0x12,
         shift: true,
+        altgr: false,
     };
 
     #[test]

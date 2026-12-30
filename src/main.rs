@@ -11,8 +11,11 @@ mod appearance;
 mod automation_ui;
 mod desktop;
 mod guidance;
+mod manual;
+
 mod permissions;
 mod permissions_ui;
+mod screen;
 mod sidebar;
 mod stage;
 mod typing_setup;
@@ -27,7 +30,7 @@ use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
 };
 use keyscribe::cycle::Step;
-use keyscribe::keyboard::{prepare_plan, Action, Layout};
+use keyscribe::keyboard::{prepare_plan, Action};
 use keyscribe::shortcut::{Trigger, CAPTURE_LABEL, STOP_LABEL};
 use std::{
     sync::{
@@ -90,6 +93,7 @@ struct App {
     design_prompt: sidebar::DesignPrompt,
     updater: update::Updater,
     guidance: guidance::Guidance,
+    manual: manual::Manual,
     cancel: Arc<AtomicBool>,
     focused: Arc<AtomicBool>,
     session: Option<Session>,
@@ -197,6 +201,7 @@ impl App {
             design_prompt: sidebar::DesignPrompt::default(),
             updater: update::Updater::default(),
             guidance: guidance::Guidance::default(),
+            manual: manual::Manual::default(),
             cancel,
             focused: Arc::new(AtomicBool::new(true)),
             session: None,
@@ -253,7 +258,11 @@ impl App {
                         return;
                     }
                 };
-                let actions = match prepare_plan(&self.text, layout, self.auto_switch) {
+                let actions = match prepare_plan(
+                    &self.text,
+                    layout,
+                    self.typing_setup.second(layout, self.auto_switch),
+                ) {
                     Ok(strokes) => strokes,
                     Err(error) => {
                         self.status = error.to_string();
@@ -371,13 +380,7 @@ impl App {
                     self.status = format!("Начало через {seconds} с — выбери целевое окно")
                 }
                 Status::Switching(layout) => {
-                    self.status = format!(
-                        "Отправка переключения на {}…",
-                        match layout {
-                            Layout::Us => "English US",
-                            Layout::Russian => "русскую ЙЦУКЕН",
-                        }
-                    )
+                    self.status = format!("Переключаю язык: {}…", layout.name());
                 }
                 Status::Typing(sent) => {
                     self.sent = sent;
@@ -474,6 +477,7 @@ impl eframe::App for App {
         }
         self.show_workspace(ctx, running);
         self.show_permissions_dialog(ctx);
+        self.show_manual(ctx);
     }
 }
 
