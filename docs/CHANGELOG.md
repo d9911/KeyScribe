@@ -2,6 +2,23 @@
 
 The text of a version becomes the description of its release on GitHub.
 
+## 0.0.8
+
+### ✨ New
+
+- 🏗️ One command, `command/Build`, builds all 22 files for Windows, macOS and Linux on one computer. Docker, Visual Studio and a Mac are not needed.
+- ⚡ The systems are built at the same time, as many as the cores and the memory allow.
+- 📊 The progress of every system is on the screen: percent, steps and time.
+- 🧰 On Windows the command finds Python, Rust and NSIS by itself, also Python from `uv`, and offers to install what is missing.
+- 🎨 The release page has a demo, tables of files by processor and a short list of what Keyscribe can do.
+
+### 🧹 Changed
+
+- 🧪 GitHub repeats this build on a clean Windows and opens the finished files on Linux and macOS.
+- 📦 The Linux packages are written without the tools of Debian and Fedora, so any system can make them.
+
+The application itself works as in 0.0.7.
+
 ## 0.0.7
 
 ### ✨ New

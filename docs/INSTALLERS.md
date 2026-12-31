@@ -21,13 +21,27 @@ Docker, Visual Studio и Mac не нужны. Программы для друг
 скачивается в `app/target/packaging/cross` (около 110 МБ). В Windows скрипт сам находит Python, Rust и
 NSIS, а недостающее предлагает поставить через `winget`. Обычная версия Rust и `PATH` не меняются.
 
-Первая сборка идёт долго, следующие быстрее. Ошибка в одной системе не останавливает остальные, итог
-выводится в конце. Полный журнал: `build/logs/current.log`. Файлы прошлых версий переносятся в `build/previous/`.
+Системы собираются одновременно: сколько именно, скрипт решает сам по числу потоков процессора и памяти
+(одна система на 4 потока и 4 ГБ). Задать число вручную: переменная `KEYSCRIBE_PARALLEL`, например `1` для
+сборки по очереди.
 
-Как это устроено: `tools/builder/cross.py`. Для macOS линковщику нужны имена системных функций, они
+На экране у каждой системы своя строка: процент, шаг и время. Если компилятор молчит 15 минут, он
+останавливается, и сборка заканчивается ошибкой, а не висит.
+
+Первая сборка идёт дольше следующих. Ошибка в одной системе не останавливает остальные, итог выводится в
+конце. Общий журнал: `build/logs/current.log`, рядом подробный для каждой системы, например
+`current-linux-x86_64.log`. Файлы прошлых версий переносятся в `build/previous/`.
+
+Как это устроено: `tools/builder/cross.py`. Несколько процессов Zig зависают на общем пустом кеше
+([ошибка Zig](https://github.com/ziglang/zig/issues/22453)), поэтому у каждой системы свой кеш в
+`app/target/zig`, и его сначала готовит один процесс. Для macOS линковщику нужны имена системных функций, они
 перечислены в `tools/packaging/macos/imports.json`. Если после обновления библиотек он сообщит
 `undefined symbol`, имя надо добавить туда. Подпись и образ DMG пишет `macos_image.py`, на самом Mac это
 делают программы Apple.
+
+Путь к Zig передаётся `cargo-zigbuild` сразу. Иначе он сначала спрашивает программу `python3`, а в Windows это бывает
+ярлык Microsoft Store, который может не ответить. Если компилятор молчит 15 минут (при подготовке библиотек 5), сборка
+останавливает его и пишет в журнал системы в `build/logs`, какие программы в этот момент работали.
 
 ## Чтобы доступ macOS не слетал
 
@@ -69,7 +83,7 @@ macOS привязывает разрешение нажимать клавиш�
 | Файл | Когда работает | Что делает |
 | --- | --- | --- |
 | `check.yml` | Пуш в `master`, pull request | Форматирование, Clippy и тесты на Ubuntu, macOS и Windows, ссылки в документации |
-| `release.yml` | Новая версия в `app/Cargo.toml` на `master`, тег вида `v0.0.7` или ручной запуск | Собирает установщики, проверяет их и сразу публикует выпуск с `SHA256SUMS.txt`; ручной запуск только собирает |
+| `release.yml` | Новая версия в `app/Cargo.toml` на `master`, тег вида `v0.0.8` или ручной запуск | Собирает установщики, проверяет их и сразу публикует выпуск с `SHA256SUMS.txt`; ручной запуск только собирает |
 | `update-year.yml` | 1 января, пуш в `master`, ручной запуск | Обновляет годы проекта в README |
 
 Чтобы выпустить версию:
@@ -99,8 +113,8 @@ make local
 Результаты, одни файлы для Apple silicon и Intel:
 
 - `build/Keyscribe.app`;
-- `build/Keyscribe-0.0.7-macos-universal.dmg`;
-- `build/Keyscribe-0.0.7-macos-universal.zip`.
+- `build/Keyscribe-0.0.8-macos-universal.dmg`;
+- `build/Keyscribe-0.0.8-macos-universal.zip`.
 
 Рядом такие же DMG и ZIP с `arm64` и `x86_64` в имени, для одного вида процессора.
 
@@ -127,9 +141,9 @@ python tools\project.py doctor
 python tools\project.py local
 ```
 
-Результаты: `build/windows-x64/Keyscribe.exe`, `build/Keyscribe-0.0.7-windows-x86_64-portable.zip`,
-`build/Keyscribe-0.0.7-windows-x86_64.exe`
-и `build/Keyscribe-0.0.7-windows-x86_64-setup.exe`. EXE, которому нужна
+Результаты: `build/windows-x64/Keyscribe.exe`, `build/Keyscribe-0.0.8-windows-x86_64-portable.zip`,
+`build/Keyscribe-0.0.8-windows-x86_64.exe`
+и `build/Keyscribe-0.0.8-windows-x86_64-setup.exe`. EXE, которому нужна
 посторонняя DLL, останавливает создание установщика.
 
 Для Windows ARM64 добавь `--arch arm64`: `python tools\project.py build --arch arm64`. Нужны компоненты
@@ -149,10 +163,10 @@ sudo sh tools/linux-packages.sh
 make setup
 make doctor
 make build
-sudo apt install ./build/keyscribe_0.0.7_arm64.deb
+sudo apt install ./build/keyscribe_0.0.8_arm64.deb
 ```
 
-Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.0.7_amd64.deb`.
+Последняя команда относится к arm64. На amd64 используйте `keyscribe_0.0.8_amd64.deb`.
 `make build` создаёт сразу DEB, RPM, пакет Arch, AppImage и `.tar.gz`. Они работают с glibc не старше той,
 что на компьютере сборки, поэтому `make build` на новой системе для выпуска не подходит, а `command/Build` подходит.
 Приложение появляется в меню; `/usr/bin/keyscribe` запускает `/opt/keyscribe/keyscribe`.

@@ -1287,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "keyscribe"
-version = "0.0.7"
+version = "0.0.8"
 dependencies = [
  "core-foundation 0.10.1",
  "eframe",

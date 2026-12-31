@@ -8,7 +8,7 @@ Windows: double-click the `.cmd` file. macOS: double-click the `.command` file. 
 | `Build` | builds the files for Windows, macOS and Linux into `build` |
 | `Check` | formatting, Clippy and tests |
 
-`Build` works on any computer, without Docker, Visual Studio or a Mac: the compiler for the other systems is Zig, downloaded once into `app/target` (about 110 MB). It makes all 22 files of a release. At the end there is a list of them; the full log is `build/logs/current.log`.
+`Build` works on any computer, without Docker, Visual Studio or a Mac: the compiler for the other systems is Zig, downloaded once into `app/target` (about 110 MB). It makes all 22 files of a release. The systems are built at the same time, as many as the cores and the memory allow. At the end there is a list of the files; the logs are in `build/logs`.
 
 On Windows missing Python, Rust and NSIS are installed after one question. On macOS and Linux Python 3.11 or later and Rust are needed, on Linux also NSIS (`sudo apt install nsis`).
 

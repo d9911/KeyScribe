@@ -14,6 +14,7 @@ import struct
 import tempfile
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -376,17 +377,21 @@ def mac_packages(
     variants = {label: [PROCESSORS[label]] for label in artifacts}
     if len(artifacts) == len(PROCESSORS):
         variants["universal"] = list(PROCESSORS.values())
-    made = []
-    for label, processors in variants.items():
+
+    def make(label: str, processors: list[int]) -> list[Path]:
         chosen = {
             name: {cpu: s[cpu] for cpu in processors} for name, s in programs.items()
         }
         files = application(chosen, resources)
-        for suffix, data in (
-            ("dmg", image(files)),
-            ("zip", archive(files)),
-        ):
+        made = []
+        for suffix, data in (("dmg", image(files)), ("zip", archive(files))):
             made.append(stage / f"{NAME}-{VERSION}-macos-{label}.{suffix}")
             made[-1].write_bytes(data)
+        return made
+
+    with ThreadPoolExecutor() as pool:
+        made = [
+            path for paths in pool.map(make, *zip(*variants.items())) for path in paths
+        ]
     shutil.rmtree(resources)
     return made

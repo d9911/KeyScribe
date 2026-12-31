@@ -569,7 +569,8 @@ def build(system: str = HOST, arch: str = "x86_64") -> Path:
             made = [*files, *made]
         return application, made
 
-    files = output.package(create, " + ".join(targets))
+    with output.exclusive():
+        files = output.package(create, " + ".join(targets))
     output.archive_previous()
     step(4, "The files are in build")
     for path in files:
@@ -583,7 +584,11 @@ def build_all() -> int:
     python = cross.python()
     if Path(sys.prefix) != cross.TOOLS:
         # Zig and the packaging libraries belong to that Python.
-        return subprocess.call([str(python), str(Path(__file__).resolve()), "all"])
+        try:
+            return subprocess.call([str(python), str(Path(__file__).resolve()), "all"])
+        except KeyboardInterrupt:
+            # The other Python has already said that it stopped.
+            return 130
     systems = ["windows", "linux", "macos"]
     code = 0
     if HOST == "macos":
@@ -768,6 +773,9 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("\nStopped. The finished files of the previous build are kept.")
+        raise SystemExit(130)
     except subprocess.CalledProcessError as error:
         if error.stderr:
             print(error.stderr, file=sys.stderr)

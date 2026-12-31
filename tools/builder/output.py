@@ -8,7 +8,9 @@ import platform
 import re
 import sys
 import tempfile
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,7 @@ from .common import BIN, DIST, NAME, VERSION, WORK, run
 
 # A folder for work -> the unpacked application, if this computer can start it, and the files.
 Create = Callable[[Path], tuple[Path | None, list[Path]]]
+REPLACING = threading.Lock()
 VERSIONED = re.compile(
     r"[-_](\d+\.\d+\.\d+)[-_].*\.(?:dmg|deb|exe|zip|rpm|AppImage|zst|gz)$"
 )
@@ -50,8 +53,9 @@ def require_closed() -> None:
         raise ValueError(f"Close the {NAME} that was opened from build and repeat.")
 
 
-def package(create: Create, target: str) -> list[Path]:
-    """Build in a temporary folder; replace the finished files only when all of them are ready."""
+@contextmanager
+def exclusive() -> Iterator[None]:
+    """Only one build of this project at a time."""
     if WORK.is_symlink() or DIST.is_symlink():
         raise ValueError("The build folders must be ordinary project directories")
     WORK.mkdir(parents=True, exist_ok=True)
@@ -67,16 +71,22 @@ def package(create: Create, target: str) -> list[Path]:
             import fcntl
 
             fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with tempfile.TemporaryDirectory(
-            prefix="package-", dir=WORK, ignore_cleanup_errors=True
-        ) as directory:
-            stage = Path(directory)
-            application, files = create(stage)
-            if not files or not all(path.is_file() for path in files):
-                raise ValueError("A file was not made; the previous ones are kept")
-            outputs = list(files)
-            if application:
-                outputs += [application, describe(stage, application, files, target)]
+        yield
+
+
+def package(create: Create, target: str) -> list[Path]:
+    """Build in a temporary folder; replace the finished files only when all of them are ready."""
+    with tempfile.TemporaryDirectory(
+        prefix="package-", dir=WORK, ignore_cleanup_errors=True
+    ) as directory:
+        stage = Path(directory)
+        application, files = create(stage)
+        if not files or not all(path.is_file() for path in files):
+            raise ValueError("A file was not made; the previous ones are kept")
+        outputs = list(files)
+        if application:
+            outputs += [application, describe(stage, application, files, target)]
+        with REPLACING:
             replace(stage, outputs)
     return [DIST / path.name for path in files]
 

@@ -1,7 +1,6 @@
-//! Tools for another system, all in one program that is copied under several names.
-//! `aarch64-apple-darwin-gcc` compiles C with Zig, started through cargo-zigbuild, which translates
-//! the options. `macos-ld` hands the arguments of rustc to the linker that comes with Rust.
-//! `windows-dlltool` is the one from Zig.
+//! Two tools for building on any system, in one program that is copied under two names.
+//! `macos-ld` hands the arguments of rustc to the linker that comes with Rust.
+//! `windows-dlltool`, on Windows also `dlltool`, is the one from Zig.
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -10,15 +9,6 @@ use std::{
 
 fn variable(name: &str) -> String {
     env::var(name).unwrap_or_else(|_| panic!("{name} is set by tools/builder/cross.py"))
-}
-
-/// The name of the system for Zig.
-fn zig_target(name: &str) -> &'static str {
-    match name {
-        "x86_64-apple-darwin" => "x86_64-macos.11.0",
-        "aarch64-apple-darwin" => "aarch64-macos.11.0",
-        _ => panic!("Unknown system: {name}"),
-    }
 }
 
 /// One argument per line. A backslash protects a space, a quote or another backslash.
@@ -79,28 +69,15 @@ fn link_for_macos() -> Command {
 fn main() -> ExitCode {
     let own = env::args().next().expect("own name");
     let own = Path::new(&own).file_name().expect("file name").to_string_lossy();
-    let (system, tool) = own.trim_end_matches(".exe").rsplit_once('-').expect("SYSTEM-gcc");
-    let mut command = match tool {
-        "ld" => link_for_macos(),
-        "dlltool" => Command::new(variable("KEYSCRIBE_ZIG")),
-        _ => Command::new(variable("KEYSCRIBE_ZIGBUILD")),
-    };
-    match tool {
-        "ld" => {}
-        "dlltool" => {
+    let mut command = match own.trim_end_matches(".exe") {
+        "macos-ld" => link_for_macos(),
+        "windows-dlltool" | "dlltool" => {
+            let mut command = Command::new(variable("KEYSCRIBE_ZIG"));
             command.arg("dlltool").args(env::args().skip(1));
-        }
-        "gcc" => {
-            // Zig checks for undefined behaviour by default; hand-tuned C does not expect that.
             command
-                .args(["zig", "cc", "--", "-target", zig_target(system), "-g0"])
-                .arg("-fno-sanitize=undefined")
-                .args(env::args().skip(1));
         }
-        _ => {
-            command.args(["zig", tool, "--"]).args(env::args().skip(1));
-        }
-    }
+        _ => panic!("Unknown tool: {own}"),
+    };
     // The temporary folder of the system may not exist, and Zig needs one.
     let folder = variable("KEYSCRIBE_TEMP");
     for name in ["TMP", "TEMP", "TMPDIR"] {
