@@ -32,6 +32,9 @@ SIGNATURE, DIRECTORY, REQUIREMENTS, WRAPPER = (
     0xFADE0C01,
     0xFADE0B01,
 )
+# The numbers that hdiutil writes for an image without a table of partitions. With the ones
+# for a partitioned disk (0 and 1) macOS looks for that table and refuses the image: error -192.
+WHOLE_DISK, ONE_VOLUME = 0xFFFFFFFE, 2
 WINDOW = (680, 440)
 # {path in Contents: content}
 Files = dict[str, bytes]
@@ -328,7 +331,9 @@ def compress(raw: bytes) -> bytes:
     def crc(content: bytes) -> bytes:
         return struct.pack(">3I", 2, 32, zlib.crc32(content)) + bytes(124)
 
-    table = struct.pack(">4sI3Q2I", b"mish", 1, 0, sectors, 0, chunk + 8, 0) + bytes(24)
+    table = struct.pack(
+        ">4sI3Q2I", b"mish", 1, 0, sectors, 0, chunk + 8, WHOLE_DISK
+    ) + bytes(24)
     table += crc(raw) + struct.pack(">I", len(runs))
     table += b"".join(struct.pack(">2I4Q", *entry) for entry in runs)
     title = "whole disk (ISO 9660 : 0)"
@@ -348,7 +353,7 @@ def compress(raw: bytes) -> bytes:
     trailer += struct.pack(">2Q", len(data), len(listing)) + bytes(120)
     # The checksum of the image covers the checksums of its parts.
     trailer += crc(struct.pack(">I", zlib.crc32(raw)))
-    trailer += struct.pack(">IQ", 1, sectors) + bytes(12)
+    trailer += struct.pack(">IQ", ONE_VOLUME, sectors) + bytes(12)
     if len(trailer) != SECTOR:
         raise ValueError("Unexpected end of the disk image")
     return bytes(data) + listing + trailer
