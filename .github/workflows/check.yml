@@ -70,12 +70,6 @@ jobs:
       - name: Build with the command for people
         shell: cmd
         run: call command\Build.cmd
-      - name: Open the window
-        shell: pwsh
-        run: |
-          $window = Start-Process (Get-Item build/*-windows-x86_64.exe) -PassThru
-          if ($window.WaitForExit(8000)) { throw "The window closed with code $($window.ExitCode)" }
-          $window.Kill()
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -84,6 +78,30 @@ jobs:
             build/*.*
             build/logs
           retention-days: 7
+
+  windows-files:
+    needs: build-on-windows
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: build, path: files }
+      - name: Open the window
+        shell: pwsh
+        run: |
+          $program = Get-Item files/*-windows-x86_64.exe
+          $window = Start-Process $program -PassThru -RedirectStandardError errors.txt
+          # Without this PowerShell forgets the exit code.
+          $null = $window.Handle
+          if (-not $window.WaitForExit(8000)) {
+            $window.Kill()
+            Write-Host 'OK: the window opens.'
+            exit 0
+          }
+          $errors = "$(Get-Content errors.txt -Raw)".Trim()
+          Write-Host "Code $($window.ExitCode): $errors"
+          # This machine has no graphics card. The program starts and asks for OpenGL 2, Windows has only 1.1.
+          if ($errors -notmatch '(?m)^Error: (OpenGL|Glutin|NoGlutinConfigs)\b') { throw 'The program does not start' }
+          Write-Host '::notice::The program starts. The window was not checked: this machine has no OpenGL 2.'
 
   # The files for other systems that were made on Windows are tried on those systems.
   linux-files:
