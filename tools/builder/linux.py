@@ -35,6 +35,9 @@ Tree = dict[str, tuple[bytes, int]]
 
 SLUG = CONFIG["linux_name"]
 SITE = "https://github.com/d9911/KeyScribe"
+# How the build introduces itself when it downloads, and how often it tries.
+AGENT = f"KeyScribe-build/{VERSION} (+{SITE})"
+ATTEMPTS = 3
 SUMMARY = "Types text into another window with real key presses"
 COMMENTS = {
     "es": "Escribe texto en otra ventana con pulsaciones reales",
@@ -373,8 +376,17 @@ def download(address: str, sha256: str) -> bytes:
     saved = WORK / "downloads" / sha256
     if saved.is_file():
         return saved.read_bytes()
-    with urllib.request.urlopen(address, timeout=60) as response:
-        data = response.read(8 * 1024 * 1024)
+    # The servers of Ubuntu refuse programs with the usual name of Python, so this one has its own.
+    request = urllib.request.Request(address, headers={"User-Agent": AGENT})
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                data = response.read(8 * 1024 * 1024)
+            break
+        except OSError as error:
+            if attempt == ATTEMPTS:
+                raise ValueError(f"Cannot download {address}: {error}") from error
+            time.sleep(5 * attempt)
     if hashlib.sha256(data).hexdigest() != sha256:
         raise ValueError(f"Unexpected content: {address}")
     saved.parent.mkdir(parents=True, exist_ok=True)
