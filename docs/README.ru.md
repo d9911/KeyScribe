@@ -197,7 +197,7 @@ build/                                    готовые файлы, не в Git
 
 ## Автор и лицензии
 
-© 2026 <a href="https://d9911.org/">Denis Gutsuliak</a>. Проект распространяется по лицензии <a href="../LICENSE">GNU GPL v3</a>. У шрифта Onest своя лицензия, <a href="../app/assets/fonts/OFL.txt">SIL OFL 1.1</a>. Данные раскладок взяты из <a href="https://cldr.unicode.org/">Unicode CLDR</a> по <a href="../app/assets/layouts/UNICODE-LICENSE.txt">лицензии Unicode</a>.
+© 2026–2027 <a href="https://d9911.org/">Denis Gutsuliak</a>. Проект распространяется по лицензии <a href="../LICENSE">GNU GPL v3</a>. У шрифта Onest своя лицензия, <a href="../app/assets/fonts/OFL.txt">SIL OFL 1.1</a>. Данные раскладок взяты из <a href="https://cldr.unicode.org/">Unicode CLDR</a> по <a href="../app/assets/layouts/UNICODE-LICENSE.txt">лицензии Unicode</a>.
 
 Нашли ошибку? <a href="https://github.com/d9911/KeyScribe/issues/new/choose">Сообщите о ней</a>.
 
